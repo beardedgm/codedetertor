@@ -284,15 +284,15 @@ The order is fixed, so what happens next never depends on how the agent decides 
 
 | Stage | What happens | Where it stops |
 |---|---|---|
-| 1. Audit | All four passes, then the challenge, straight through | Only for a question it cannot continue without |
+| 1. Audit | All four passes, then the challenge, straight through with a 1-line progress pulse after each | Only for a question it cannot continue without |
 | 2. Report | The full report | Asks: plan the P0 and P1 fixes, go through the decisions, or stop |
 | 3. Decisions | You correct, answer and accept | When you are done |
 | 4. Plan P0 and P1 | One plan for every P0 and P1 fix, listed as pull requests | For your approval |
-| 5. Fix P0 and P1 | One fix at a time, each sent out as its own pull request | Only at a problem, then once when all are done |
-| 6. P2 re-check | Every P2 task is checked again against the changed code and sorted into groups | Goes straight on |
+| 5. Fix P0 and P1 | One fix at a time, each sent out as its own pull request | Only at a problem, then once with a P0/P1 Milestone Report when all are done |
+| 6. P2 re-check | Every P2 task is checked again against the changed code, with a Re-check Delta and groups | Goes straight on to Stage 7 |
 | 7. Plan P2 | One plan listing every group as a pull request | For your approval |
-| 8. Fix P2 | One group at a time, each sent out as one pull request | Only at a problem, then once when all are done |
-| 9. Finished | Says every finding is fixed | Offers a new audit to confirm |
+| 8. Fix P2 | One group at a time, each sent out as one pull request | Only at a problem, then waits for PRs to merge before Stage 9 |
+| 9. Finished | Run Closeout Report (scorecard, merged PR ledger, remaining gaps, and optional Section 5 Advisory Spotlight) | Offers a confirming audit (`/codedetective new`), acting on spotlight advisories, or stopping |
 
 P0 and P1 always come first. P2 waits until they are done, because those fixes change the code the P2 work would be planned against. Some P2 tasks turn out to be already resolved by then; the re-check closes them with the evidence.
 

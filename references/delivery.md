@@ -57,7 +57,7 @@ Plans are written as lists of pull requests (formats in `references/report-templ
 6. **Open the pull request** against the default branch. The title is the task or group and what it fixes. The body lists the tasks and checklist items, what was wrong, what changed, and the proof (each command and its result). If it builds on an unmerged pull request, say which. For a security fix in a public repository, describe the change, not how to exploit the hole. Never put a secret in a commit, a title or a body.
 7. **Switch merging on** as the first-time check decided: `gh pr merge <n> --auto` with the chosen method where GitHub can be trusted to wait, otherwise leave it for a check point. If the agent can watch a pull request and respond to failed checks (Claude Code's Auto-fix), turn that on as well.
 8. **Record it** in the task's `DELIVERY` field and in the Progress section: branch, commit, pull request number, how it will merge, and its state.
-9. **Say it in one or two lines** (the task, the proof in brief, the pull request number) and **go straight on to the next unit.** Do not wait for the merge.
+9. **Say it in one or two lines**, prefixed with the stage and running unit tally from `references/flow.md` (e.g. `[Stage 5/9 · Fix P0/P1 · 2/3 done]` or `[Stage 8/9 · Fix P2 · Group 2/4 done]`, plus the task or group, the proof in brief, and the pull request number) and **go straight on to the next unit.** Do not wait for the merge.
 
 ## Check points
 

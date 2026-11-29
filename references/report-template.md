@@ -10,6 +10,7 @@
 - External review (findings handed in from outside the audit)
 - Challenge (the second, independent look that ends every audit)
 - Final report presentation (what is shown in the conversation when the audit ends)
+- Milestone and closeout presentations (Stage 5, Stage 6 delta, Stage 9)
 - Task schema
 - Progress tracking
 
@@ -259,6 +260,15 @@ Then every claim:
 | CH-02 | Search query built by string concatenation | SEC-07 | Refuted | The query is parameterized: server/routes/search.js, line 41 |
 
 "Reviewer" is "separate" for a fresh subagent that never saw the audit, or "same agent" for a self-challenge. A claim is verified against the code before it gets a result; the challenger's word is never the evidence.
+
+## 13. Run Closeout
+Written when the run reaches Stage 9 (Finished), once every queued fix is resolved or accepted and all run pull requests are merged:
+- **Completed:** <date>, through commit `<short hash>` (after merging all run PRs).
+- **Scorecard:** P0 (<n> opened -> <n> fixed, <n> accepted/settled); P1 (<n> -> ...); P2 (<n> -> <n> fixed, <n> resolved during P2 re-check, <n> accepted/settled).
+- **Analyzer baseline vs. final:** key tool counts from baseline `evidence/summary.*` vs. the final `after-*` check.
+- **Pull requests merged:** `#<n>` (<branch>, <tasks/group>, merge `<short hash>`), ...
+- **Remaining gaps toward `Standard met`:** <none, or Unverified tools / Probable items / open Decisions>.
+- **Section 5 Advisory Spotlight:** <none qualified, or list of items shown with developer choice: promoted to P2 / muted / skipped>.
 ```
 
 ---
@@ -282,6 +292,58 @@ When the audit is complete, show this in the conversation, in this order. It is 
 7. **Where the full report is:** the path to `code-health-report.md`, and one line saying that nothing has been changed and nothing will be planned or fixed until they ask.
 
 Record the date in the Progress section ("Full report presented"). If the conversation ends before the developer has seen it, present it again when they next run `/codedetective` or `/codedetective resume`.
+
+---
+
+## Milestone and closeout presentations
+
+Use these concise formats alongside the next-step question (`references/flow.md`) so the developer always sees where the run stands and gets explicit confirmation when a tier or the full run finishes.
+
+### Stage Progress Banner
+Shown at the top of every stop (Stages 2–9) and on `resume` or `status` (`✓` done or skipped, `●` current with running tally when relevant, `○` upcoming):
+
+```text
+Run <run-id> · Stage <N> of 9 (<Stage Name>)
+[✓ Audit] → [✓ Report] → [✓ Decisions] → [✓ Plan P0/P1] → [● Fix P0/P1 (2/3)] → [○ P2 Re-check] → [○ Plan P2] → [○ Fix P2] → [○ Closeout]
+```
+
+### Stage 5: P0/P1 Milestone Report
+Shown once every P0 and P1 task is resolved or accepted (or skipped straight to P2 if none existed):
+
+1. **Stage Progress Banner** (`Stage 5 of 9 · P0/P1 Complete`).
+2. **P0/P1 Milestone:** plain confirmation ("All `<n>` P0 and `<m>` P1 findings from run `<run-id>` are fixed and proved"), with a compact PR table (`Task | PR | Status (merged / open + checks) | Commit`).
+3. **Baseline-to-current analyzer delta:** key tool counts from `evidence/summary.*` vs. latest `evidence/after-*` run.
+4. **Remaining P2 queue:** count of open P2 tasks ready for Stage 6 re-check, explicitly flagging any multi-run `still-open` P2s from Section 6.
+5. **Open Decisions (if any):** items still waiting in Section 4, followed by the next-step question (`Re-check and group P2s` via `/codedetective plan P2`, `Decisions`, or `Stop`).
+
+### Stage 6 → 7: P2 Re-check Delta
+Placed right above the P2 group PR table when presenting `plans/p2-groups.md`:
+
+> **P2 Re-check Delta:** `<n>` P2 tasks re-checked against post-P0/P1 code — `<n>` still valid, `<n>` updated, `<n>` already resolved by earlier work (`<TASK-IDs>`), `<n>` no longer apply; grouped into `<k>` pull requests. Multi-run `still-open` P2s: `<none, or IDs (seen across N runs — fix in this batch or accept)>`.
+
+### Stage 9: Run Closeout Report
+Shown once every queued finding is resolved or accepted and all run pull requests are merged, and persisted under `## 13. Run Closeout` in `code-health-report.md`:
+
+1. **Stage Progress Banner** (`Stage 9 of 9 · Finished`).
+2. **Remediation Complete:** plain confirmation ("Run `<run-id>` remediation complete through commit `<short hash>` — every queued finding is fixed or settled and all run PRs are merged") and one sentence explaining why `/codedetective new` confirms **`Standard met`** against the newly merged codebase.
+3. **Scorecard (Baseline → Finish):**
+
+   | Category | Opened | Fixed | Resolved at re-check | Accepted / Settled | Remaining |
+   |---|---|---|---|---|---|
+   | P0 Critical | `<n>` | `<n>` | `-` | `<n>` | `0` |
+   | P1 High Drag | `<n>` | `<n>` | `-` | `<n>` | `0` |
+   | P2 Hygiene | `<n>` | `<n>` | `<n>` | `<n>` | `0` |
+
+   Include one line of baseline vs. final analyzer counts.
+4. **Merged PR Ledger:** every PR of the run (`PR # | Target (Task / Group) | Merge commit`).
+5. **Remaining Gaps Toward `Standard met`:** any Unverified tools, Probable items, open Decisions, or self-challenge limits; or `"None — ready for confirming audit."`
+6. **Optional Section 5 Advisory Spotlight (opt-in, zero minimum):** show at most **3–5 unmuted advisory notes** that either recurred across runs (`Seen ≥ 2×`) or gained concrete new leverage from this run's fixes. Never invent or pad items; if none qualify, state `"No recurring or newly actionable advisory notes."`
+
+   | ID | Location | Seen | Why reconsider now | Rough diff |
+   |---|---|---|---|---|
+   | `<QUAL-NN>` | `<file :: symbol>` | `<3× since 2026-11-18>` | `<Recurring across 3 audits / adjacent file refactored in PR #N>` | `<~15 lines>` |
+
+7. **Report path & next-step choices:** path to `code-health-report.md`, then the Stage 9 question (`Run confirming audit` via `/codedetective new`, `Promote or mute Section 5 spotlight items` when rows are listed, or `Stop`).
 
 ---
 
