@@ -223,7 +223,7 @@ Every observation gets one label:
 | **Not Applicable** | A checklist item your stack does not have. |
 | **Decision Needed** | The right fix depends on a business choice that is yours to make, such as a rate limit or how long to keep data. Listed as a question for you, not queued as a task until you answer. |
 
-Before any security finding or high-priority task is queued, a separate verifier agent sees only the finding and the code and tries to prove it wrong — only an unqualified confirmation enters the queue (`Partial` verifications stay advisory or probable). Findings that are refuted for a recurring reason go into `.audit/false-positives.md` so they are not raised again.
+Before any security finding or high-priority task is queued, a separate verifier agent sees only the finding and the code and tries to prove it wrong; only an unqualified confirmation enters the queue (`Partial` verifications stay advisory or probable). Findings that are refuted for a recurring reason go into `.audit/false-positives.md` so they are not raised again.
 
 Every checklist item has a stable ID, such as `SEC-03` or `PERF-02`, and every finding and task cites it. That makes two audits of the same repo easy to compare and a repeated finding easy to spot. Many items also carry a caveat: where common advice goes too far, or where a defense only looks like one (an unguessable ID is not access control, a rate limit counted in one server's memory does nothing during a deploy overlap). If your code relies on one of those, that reliance is the finding.
 

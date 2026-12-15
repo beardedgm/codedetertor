@@ -140,7 +140,7 @@ A run recorded by an earlier version of the skill has no task links. Tie them on
 
 Pass `--advisories .audit/runs/<run-id>/scratch/advisories.json` (same `{ "id", "file", "symbol" }` array shape) to `record-run` to track how many independent audits have noticed each advisory nit.
 
-- Advisory recurrence lives in its own `advisories` ledger in `.audit/history.json` — it **never** enters `entries`, `comebacks`, `circle`, the remediation queue, or the `Standard met` verdict.
+- Advisory recurrence lives in its own `advisories` ledger in `.audit/history.json`; it **never** enters `entries`, `comebacks`, `circle`, the remediation queue, or the `Standard met` verdict.
 - An advisory nit absent from a later run simply does not appear in that run's Section 5 (no `gone` tracking).
 - Sort Section 5 using `advisories` from `record-run` (most-recurring active items first) and show each item's `Seen` indicator (`1st time`, or `<seenCount>× since <firstSeen>`). Collapse any `muted` advisories into a single summary line at the bottom of Section 5.
 - If the developer decides a recurring nit is intentional and doesn't want it surfaced in future Section 5 lists, optionally mute (or later unmute) it:

@@ -202,7 +202,7 @@ Both tiers are recorded as Probable or Unverified in Checklist Coverage. An Unve
 Record the developer's answer for each (kept, reversed, or updated) with the date, here and in `.audit/accepted.md`. One they do not answer stays in force, marked "carried forward, not reconfirmed".
 
 ## 5. Advisory Notes
-Judgment findings from Pass 4, plus sub-bar or `Partial` observations from Passes 1–3/Challenge. Order active notes by `Seen` count descending (from `history.mjs record-run --advisories`), then hot files first. For each: the checklist ID, location, `Seen` (`1st time`, or `<n>× since <first-run>`), the issue, the concrete simpler alternative, and its rough diff size. Collapse any `muted` notes into one summary line at the bottom (`<n> muted recurring notes; unmute with history.mjs set-advisory`). These never count against the verdict; the developer may promote any into the queue as P2.
+Judgment findings from Pass 4, plus sub-bar or `Partial` observations from Passes 1 to 3 or the Challenge. Order active notes by `Seen` count descending (from `history.mjs record-run --advisories`), then hot files first. For each: the checklist ID, location, `Seen` (`1st time`, or `<n>× since <first-run>`), the issue, the concrete simpler alternative, and its rough diff size. Collapse any `muted` notes into one summary line at the bottom (`<n> muted recurring notes; unmute with history.mjs set-advisory`). These never count against the verdict; the developer may promote any into the queue as P2.
 
 ## 6. Since Last Audit
 Only when there is a previous run. After the challenge finishes, run `scripts/history.mjs record-run` (`references/history.md`) so runs match deterministically by checklist ID, symbol, git renames and recorded fix renames (never by line numbers). Summarize its output:
@@ -335,7 +335,7 @@ Record the date in the Progress section ("Full report presented"). If the conver
 Use these concise formats alongside the next-step question (`references/flow.md`) so the developer always sees where the run stands and gets explicit confirmation when a tier or the full run finishes.
 
 ### Stage Progress Banner
-Shown at the top of every stop (Stages 2–9) and on `resume` or `status` (`✓` done or skipped, `●` current with running tally when relevant, `○` upcoming):
+Shown at the top of every stop (Stages 2 to 9) and on `resume` or `status` (`✓` done or skipped, `●` current with running tally when relevant, `○` upcoming):
 
 ```text
 Run <run-id> · Stage <N> of 9 (<Stage Name>)
@@ -356,13 +356,13 @@ Shown once every P0 and P1 task is resolved or accepted (or skipped straight to 
 ### Stage 6 → 7: P2 Re-check Delta
 Placed right above the P2 group PR table when presenting `plans/p2-groups.md`:
 
-> **P2 Re-check Delta:** `<n>` P2 tasks re-checked against post-P0/P1 code — `<n>` still valid, `<n>` updated, `<n>` already resolved by earlier work (`<TASK-IDs>`), `<n>` no longer apply; grouped into `<k>` pull requests. Multi-run `still-open` P2s: `<none, or IDs (seen across N runs — fix in this batch or accept)>`.
+> **P2 Re-check Delta:** `<n>` P2 tasks re-checked against post-P0/P1 code: `<n>` still valid, `<n>` updated, `<n>` already resolved by earlier work (`<TASK-IDs>`), `<n>` no longer apply; grouped into `<k>` pull requests. Multi-run `still-open` P2s: `<none, or IDs (seen across N runs; fix in this batch or accept)>`.
 
 ### Stage 9: Run Closeout Report
 Shown once every queued finding is resolved or accepted and all run pull requests are merged, and persisted under `## 13. Run Closeout` in `code-health-report.md`:
 
 1. **Stage Progress Banner** (`Stage 9 of 9 · Finished`).
-2. **Remediation Complete:** plain confirmation ("Run `<run-id>` remediation complete through commit `<short hash>` — every queued finding is fixed or settled and all run PRs are merged") and one sentence explaining why `/codedetective new` confirms **`Standard met`** against the newly merged codebase.
+2. **Remediation Complete:** plain confirmation ("Run `<run-id>` remediation complete through commit `<short hash>`; every queued finding is fixed or settled and all run PRs are merged") and one sentence explaining why `/codedetective new` confirms **`Standard met`** against the newly merged codebase.
 3. **Scorecard (Baseline → Finish):**
 
    | Category | Opened | Fixed | Resolved at re-check | Accepted / Settled | Remaining |
@@ -373,8 +373,8 @@ Shown once every queued finding is resolved or accepted and all run pull request
 
    Include one line of baseline vs. final analyzer counts.
 4. **Merged PR Ledger:** every PR of the run (`PR # | Target (Task / Group) | Merge commit`).
-5. **Remaining Gaps Toward `Standard met`:** any Unverified tools, Probable items, open Decisions, or self-challenge limits; or `"None — ready for confirming audit."`
-6. **Optional Section 5 Advisory Spotlight (opt-in, zero minimum):** show at most **3–5 unmuted advisory notes** that either recurred across runs (`Seen ≥ 2×`) or gained concrete new leverage from this run's fixes. Never invent or pad items; if none qualify, state `"No recurring or newly actionable advisory notes."`
+5. **Remaining Gaps Toward `Standard met`:** any Unverified tools, Probable items, open Decisions, or self-challenge limits; or `"None: ready for confirming audit."`
+6. **Optional Section 5 Advisory Spotlight (opt-in, zero minimum):** show at most **3 to 5 unmuted advisory notes** that either recurred across runs (`Seen ≥ 2×`) or gained concrete new leverage from this run's fixes. Never invent or pad items; if none qualify, state `"No recurring or newly actionable advisory notes."`
 
    | ID | Location | Seen | Why reconsider now | Rough diff |
    |---|---|---|---|---|
