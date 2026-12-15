@@ -11,16 +11,25 @@
 //
 // Usage (from the repository root):
 //   node history.mjs record-run --run <run-id> --findings <file.json> [--advisories <file.json>] [--commit <sha>]
-//   node history.mjs record-fix [--run <run-id>] --task <TASK-ID> --id <CHECK-ID> --at <file#symbol> [--commit <sha>]
+//   node history.mjs add-finding --run <run-id> --findings <file.json>
+//   node history.mjs record-fix --run <run-id> --task <TASK-ID> [--id <CHECK-ID>] [--at <file#symbol>] [--commit <sha>]
 //                               [--created <file#symbol>]... [--changed <file#symbol>]...
 //                               [--renamed <old#sym=new#sym>]...
 //   node history.mjs set-status --id <CHECK-ID> --at <file#symbol> --status <open|accepted|settled> [--note <text>]
 //   node history.mjs set-advisory --id <CHECK-ID> --at <file#symbol> --status <active|muted> [--note <text>]
 //   node history.mjs lookup --at <file#symbol>
-//   node history.mjs label [--run <run-id>] --task <TASK-ID> --id <CHECK-ID> --at <file#symbol>
+//   node history.mjs label --run <run-id> --task <TASK-ID> [--id <CHECK-ID> --at <file#symbol>]
 //
-// <file.json> is an array of { "id": "QUAL-02", "file": "src/a.js", "symbol": "helper" }, one per finding
-// (or advisory note) this run verified on its own. Output is JSON on stdout. It reads git and writes only .audit/history.json.
+// <file.json> is an array of { "id": "QUAL-02", "file": "src/a.js", "symbol": "helper", "task": "P2-07" }, one per
+// finding (or advisory note) this run verified on its own. Output is JSON on stdout. It reads git and writes only
+// .audit/history.json.
+//
+// A finding's identity has to be the same every time it is written down, so two rules are enforced:
+//   - "symbol" is a name that is really in the file (a function, route, test title or key), never a label made
+//     up for the report. record-run and add-finding refuse a finding whose symbol is not in its file.
+//   - "task" ties the finding to its task in this run. record-fix then finds the finding by run and task, so a
+//     fix reaches its finding even when it is described with a different name, file or checklist ID.
+// --lenient turns the refusals back into warnings. It exists for a finding about a file that is gone, and for tests.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -44,6 +53,7 @@ const [command, ...rest] = process.argv.slice(2);
 const opts = {};
 for (let i = 0; i < rest.length; i += 2) {
   const key = rest[i];
+  if (key === '--lenient') { opts.lenient = ['yes']; i -= 1; continue; }
   if (!key || !key.startsWith('--') || rest[i + 1] === undefined) fail(`bad argument near "${key}"`);
   (opts[key.slice(2)] ||= []).push(rest[i + 1]);
 }
@@ -70,6 +80,62 @@ function covers(place, loc, created) {
   if (!place.symbol) return created || !loc.symbol;
   return place.symbol === loc.symbol;
 }
+
+// ---- identity: what a finding has to look like so that it is written the same way every time ----
+const CANON_ID = /^[A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
+// Why this place cannot be used as an anchor, or null when it can.
+function anchorProblem(loc) {
+  const abs = path.join(root, loc.file);
+  let stat = null;
+  try { stat = fs.statSync(abs); } catch { /* not there */ }
+  if (!stat || !stat.isFile()) return 'the file is not in the working tree';
+  if (!loc.symbol || loc.symbol === '(file)') return null;
+  let text;
+  try { text = fs.readFileSync(abs, 'utf8'); } catch { return 'the file could not be read'; }
+  if (text.includes(loc.symbol)) return null;
+  const parts = loc.symbol.split(/::|[.#>]/).map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 1 && parts.every((part) => text.includes(part))) return null;
+  return `"${loc.symbol}" is not in the file; use the function, route, test or key name as the code writes it`;
+}
+function strictProblems(findings) {
+  const problems = [];
+  const seenKeys = new Set();
+  findings.forEach((raw, i) => {
+    if (!raw || !raw.id || !raw.file) { problems.push(`item ${i + 1}: needs an "id" and a "file"`); return; }
+    const loc = parseLoc(raw.symbol ? `${raw.file}#${raw.symbol}` : raw.file);
+    const name = `${raw.id} ${showLoc(loc)}`;
+    if (!CANON_ID.test(raw.id)) problems.push(`${name}: "${raw.id}" is not one checklist ID; record one finding per checklist item, each with the same "task"`);
+    const key = `${raw.id}\u0000${showLoc(loc)}`;
+    if (seenKeys.has(key)) problems.push(`${name}: listed twice`);
+    seenKeys.add(key);
+    const anchor = anchorProblem(loc);
+    if (anchor) problems.push(`${name}: ${anchor}`);
+  });
+  return problems;
+}
+function refuseUnlessClean(findings, what) {
+  if (opts.lenient) return;
+  const problems = strictProblems(findings);
+  if (!problems.length) return;
+  const shown = problems.slice(0, 25).map((line) => `  - ${line}`).join('\n');
+  fail(`${problems.length} problem(s) in the ${what}; nothing was recorded. Fix the list and run again.\n${shown}${problems.length > 25 ? `\n  ... and ${problems.length - 25} more` : ''}`);
+}
+function readArray(file, what) {
+  let value;
+  try { value = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { fail(`could not read the ${what} file: ${e.message}`); }
+  if (!Array.isArray(value)) fail(`the ${what} file must be a JSON array`);
+  return value;
+}
+// Tie a finding to its task in this run, so a fix can find it by run and task.
+function linkTask(entry, run, raw, row) {
+  if (!run || raw.task === undefined || raw.task === null || raw.task === '') return false;
+  const task = String(raw.task);
+  entry.tasks ||= [];
+  if (!entry.tasks.some((t) => t.run === run && t.task === task)) entry.tasks.push({ run, task, ...(raw.source ? { source: String(raw.source) } : {}) });
+  if (row) row.task = task;
+  return true;
+}
+const linkedTo = (data, run, task) => (run ? data.entries.filter((e) => (e.tasks || []).some((t) => t.run === run && t.task === task)) : []);
 
 // ---- the file ----
 function load() {
@@ -165,13 +231,62 @@ function commitsSince(commit, file) {
 }
 
 // ---- commands ----
+// What one verified finding is, against everything recorded before it: new, still open, came back, a circle.
+function classify(data, raw, previous) {
+  const loc = parseLoc(raw.symbol ? `${raw.file}#${raw.symbol}` : raw.file);
+  let entry = findEntry(data, raw.id, loc);
+  const row = { id: raw.id, at: showLoc(loc) };
+  if (!entry) {
+    entry = addEntry(data, raw.id, loc);
+    const cause = [...data.fixes].reverse().find((f) => f.created.some((p) => covers(p, loc, true)) || f.changed.some((p) => covers(p, loc, false)));
+    if (cause) {
+      entry.followsFix = cause.task;
+      if (cause.run) entry.followsFixRun = cause.run; else delete entry.followsFixRun;
+      row.label = 'follows-fix';
+      row.fix = { ...(cause.run ? { run: cause.run } : {}), task: cause.task, id: cause.id, commit: cause.commit };
+    } else {
+      row.label = previous ? 'new' : 'first-run';
+    }
+  } else if (entry.status === 'fixed') {
+    const fix = [...data.fixes].reverse().find((f) => f.id === entry.id && places(entry).some((p) => sameLoc(p, f.at)));
+    entry.comebacks += 1;
+    entry.status = 'open';
+    row.fixedBy = fix ? { ...(fix.run ? { run: fix.run } : {}), task: fix.task, commit: fix.commit } : undefined;
+    row.changedSince = fix ? commitsSince(fix.commit, entry.file) : [];
+    // A circle: the second comeback, or a fix for a finding that itself followed this one's fix.
+    const chain = fix && data.fixes.find((f) => {
+      const other = data.entries.find((e) => e.id === f.id && places(e).some((p) => sameLoc(p, f.at)));
+      return other && other !== entry && other.followsFix === fix.task
+        && (other.followsFixRun || null) === (fix.run || null)
+        && [...f.created, ...f.changed].some((p) => places(entry).some((q) => covers(p, q, false) || sameLoc(p, q)));
+    });
+    if (entry.comebacks >= 2 || chain) {
+      row.label = 'circle';
+      row.why = chain ? `fixing ${chain.id} (${chain.task}) brought it back, and ${chain.id} followed this finding's own fix` : `came back ${entry.comebacks} times`;
+      if (chain) row.chain = [
+        { ...(fix.run ? { run: fix.run } : {}), task: fix.task, id: entry.id },
+        { ...(chain.run ? { run: chain.run } : {}), task: chain.task, id: chain.id },
+      ];
+    } else {
+      row.label = 'came-back';
+    }
+  } else if (entry.status === 'settled' || entry.status === 'accepted') {
+    row.label = entry.status;
+    row.note = entry.note;
+  } else {
+    row.label = entry.runs.some((r) => r.found) ? 'still-open' : 'new';
+  }
+  if (entry.aliases.length && !sameLoc(loc, { file: entry.file, symbol: entry.symbol })) moveEntry(entry, loc);
+  row.comebacks = entry.comebacks;
+  return { entry, row };
+}
+
 function recordRun() {
   const run = one('run');
   const data = load();
   if (data.runs.some((r) => r.run === run)) fail(`run "${run}" is already recorded; each run is recorded once, after Pass 4`);
-  let findings;
-  try { findings = JSON.parse(fs.readFileSync(one('findings'), 'utf8')); } catch (e) { fail(`could not read the findings file: ${e.message}`); }
-  if (!Array.isArray(findings)) fail('the findings file must be a JSON array');
+  const findings = readArray(one('findings'), 'findings');
+  refuseUnlessClean(findings, 'findings');
   const advFile = one('advisories', false);
   let advisoriesInput = null;
   if (advFile) {
@@ -193,51 +308,8 @@ function recordRun() {
   for (const raw of findings) {
     if (!raw || !raw.id || !raw.file) fail('every finding needs an "id" and a "file"');
     if (/[\/,\s]/.test(raw.id)) nonCanonicalIds.add(raw.id);
-    const loc = parseLoc(raw.symbol ? `${raw.file}#${raw.symbol}` : raw.file);
-    let entry = findEntry(data, raw.id, loc);
-    const row = { id: raw.id, at: showLoc(loc) };
-    if (!entry) {
-      entry = addEntry(data, raw.id, loc);
-      const cause = [...data.fixes].reverse().find((f) => f.created.some((p) => covers(p, loc, true)) || f.changed.some((p) => covers(p, loc, false)));
-      if (cause) {
-        entry.followsFix = cause.task;
-        if (cause.run) entry.followsFixRun = cause.run; else delete entry.followsFixRun;
-        row.label = 'follows-fix';
-        row.fix = { ...(cause.run ? { run: cause.run } : {}), task: cause.task, id: cause.id, commit: cause.commit };
-      } else {
-        row.label = previous ? 'new' : 'first-run';
-      }
-    } else if (entry.status === 'fixed') {
-      const fix = [...data.fixes].reverse().find((f) => f.id === entry.id && places(entry).some((p) => sameLoc(p, f.at)));
-      entry.comebacks += 1;
-      entry.status = 'open';
-      row.fixedBy = fix ? { ...(fix.run ? { run: fix.run } : {}), task: fix.task, commit: fix.commit } : undefined;
-      row.changedSince = fix ? commitsSince(fix.commit, entry.file) : [];
-      // A circle: the second comeback, or a fix for a finding that itself followed this one's fix.
-      const chain = fix && data.fixes.find((f) => {
-        const other = data.entries.find((e) => e.id === f.id && places(e).some((p) => sameLoc(p, f.at)));
-        return other && other !== entry && other.followsFix === fix.task
-          && (other.followsFixRun || null) === (fix.run || null)
-          && [...f.created, ...f.changed].some((p) => places(entry).some((q) => covers(p, q, false) || sameLoc(p, q)));
-      });
-      if (entry.comebacks >= 2 || chain) {
-        row.label = 'circle';
-        row.why = chain ? `fixing ${chain.id} (${chain.task}) brought it back, and ${chain.id} followed this finding's own fix` : `came back ${entry.comebacks} times`;
-        if (chain) row.chain = [
-          { ...(fix.run ? { run: fix.run } : {}), task: fix.task, id: entry.id },
-          { ...(chain.run ? { run: chain.run } : {}), task: chain.task, id: chain.id },
-        ];
-      } else {
-        row.label = 'came-back';
-      }
-    } else if (entry.status === 'settled' || entry.status === 'accepted') {
-      row.label = entry.status;
-      row.note = entry.note;
-    } else {
-      row.label = entry.runs.some((r) => r.found) ? 'still-open' : 'new';
-    }
-    if (entry.aliases.length && !sameLoc(loc, { file: entry.file, symbol: entry.symbol })) moveEntry(entry, loc);
-    row.comebacks = entry.comebacks;
+    const { entry, row } = classify(data, raw, previous);
+    linkTask(entry, run, raw, row);
     entry.runs.push({ run, found: true });
     seen.add(entry);
     report.push(row);
@@ -300,19 +372,93 @@ function recordRun() {
   const count = (label) => report.filter((r) => r.label === label).length;
   const labels = ['circle', 'came-back', 'follows-fix', 'still-open', 'new', 'first-run', 'settled', 'accepted', 'fixed', 'gone', 'not-compared'];
   const warnings = nonCanonicalIds.size
-    ? [`non-canonical checklist ID(s): ${[...nonCanonicalIds].join(', ')} — record one canonical ID per finding so cross-run matching works reliably`]
+    ? [`non-canonical checklist ID(s): ${[...nonCanonicalIds].join(', ')}: record one canonical ID per finding so cross-run matching works reliably`]
     : [];
+  const untasked = report.filter((r) => r.label && !r.task && !['fixed', 'gone', 'not-compared'].includes(r.label)).length;
+  if (untasked) warnings.push(`${untasked} finding(s) have no "task": a fix can reach those only by matching their location`);
   process.stdout.write(`${JSON.stringify({ run, commit, comparedWith: previous ? previous.run : null, counts: Object.fromEntries(labels.map((l) => [l, count(l)])), findings: report, ...(advisoryReport ? { advisoryCounts, advisories: advisoryReport } : {}), ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
+}
+
+// Findings confirmed after the run was recorded: from an outside review, a decision, or work on a fix.
+function addFindings() {
+  const run = one('run');
+  const data = load();
+  const index = data.runs.findIndex((r) => r.run === run);
+  if (index === -1) fail(`run "${run}" is not recorded yet; record it first with record-run, after the challenge`);
+  const findings = readArray(one('findings'), 'findings');
+  refuseUnlessClean(findings, 'findings');
+  const previous = index > 0 ? data.runs[index - 1] : undefined;
+  const report = [];
+  let added = 0;
+  for (const raw of findings) {
+    if (!raw || !raw.id || !raw.file) fail('every finding needs an "id" and a "file"');
+    const loc = parseLoc(raw.symbol ? `${raw.file}#${raw.symbol}` : raw.file);
+    const existing = findEntry(data, raw.id, loc);
+    if (existing && existing.runs.some((r) => r.run === run && r.found)) {
+      const row = { id: raw.id, at: showLoc(loc), label: 'already-recorded', comebacks: existing.comebacks };
+      linkTask(existing, run, raw, row);
+      report.push(row);
+      continue;
+    }
+    const { entry, row } = classify(data, raw, previous);
+    linkTask(entry, run, raw, row);
+    const record = entry.runs.find((r) => r.run === run);
+    if (record) record.found = true; else entry.runs.push({ run, found: true });
+    if (entry.status === 'gone' || entry.status === 'not-compared') entry.status = 'open';
+    added += 1;
+    report.push(row);
+  }
+  data.runs[index].findings = (data.runs[index].findings || 0) + added;
+  save(data);
+  const untasked = report.filter((r) => !r.task).length;
+  process.stdout.write(`${JSON.stringify({ run, added, findings: report, ...(untasked ? { warnings: [`${untasked} finding(s) have no "task": a fix can reach those only by matching their location`] } : {}) }, null, 2)}\n`);
+}
+
+function parseRenamed() {
+  return many('renamed').map((text) => {
+    const eq = text.indexOf('=');
+    if (eq === -1) fail(`--renamed needs old=new, got "${text}"`);
+    return { from: parseLoc(text.slice(0, eq)), to: parseLoc(text.slice(eq + 1)) };
+  });
+}
+const trailer = (run, task, id, loc) => `${LABEL} ${run ? `${run}/${task}` : task} ${id} ${showLoc(loc)}`;
+
+// The fix reaches its finding through the task recorded with it, whatever name the fix is described under.
+function recordLinkedFix(data, run, task, linked, idArg, atArg) {
+  const warnings = [];
+  const at = atArg ? parseLoc(atArg) : null;
+  if (idArg && !linked.some((e) => e.id === idArg)) warnings.push(`--id ${idArg} is not what was recorded for ${run}/${task} (${[...new Set(linked.map((e) => e.id))].join(', ')}); the recorded finding was kept`);
+  const renamed = parseRenamed();
+  for (const { from, to } of renamed) {
+    for (const e of data.entries) if (sameLoc({ file: e.file, symbol: e.symbol }, from)) moveEntry(e, to);
+  }
+  const commit = one('commit', false) || (git(['rev-parse', '--short=12', 'HEAD']) || '').trim() || undefined;
+  const created = many('created').map(parseLoc);
+  const alsoChanged = many('changed').map(parseLoc);
+  const recorded = [];
+  for (const entry of linked) {
+    entry.status = 'fixed';
+    const loc = { file: entry.file, ...(entry.symbol ? { symbol: entry.symbol } : {}) };
+    const fix = { run, task, id: entry.id, at: loc, commit, created, changed: [loc, ...(at && !sameLoc(at, loc) ? [at] : []), ...alsoChanged], renamed };
+    data.fixes = data.fixes.filter((f) => !(f.run === run && f.task === task && f.id === entry.id && sameLoc(f.at, loc)));
+    data.fixes.push(fix);
+    recorded.push(fix);
+  }
+  save(data);
+  process.stdout.write(`${JSON.stringify({ recorded: recorded[0], ...(recorded.length > 1 ? { alsoRecorded: recorded.slice(1) } : {}), linkedBy: 'task', label: recorded.map((f) => trailer(run, task, f.id, f.at)).join('\n'), ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
 }
 
 function recordFix() {
   const data = load();
   const run = one('run', false) || (data.runs.length ? data.runs[data.runs.length - 1].run : undefined);
   const task = one('task');
+  const linked = linkedTo(data, run, task);
+  if (linked.length) return recordLinkedFix(data, run, task, linked, one('id', false), one('at', false));
+  if (!opts.id || !opts.at) fail(`no finding is recorded for task ${task} in run ${run || '(no run)'}; pass --id and --at, or record the finding first with add-finding`);
   const id = one('id');
   const at = parseLoc(one('at'));
   const warnings = [];
-  if (/[\/,\s]/.test(id)) warnings.push(`non-canonical checklist ID "${id}" — use one canonical ID per entry`);
+  if (/[\/,\s]/.test(id)) warnings.push(`non-canonical checklist ID "${id}": use one canonical ID per entry`);
   let matchedOpenEntry;
   let entry = findEntry(data, id, at);
   if (!entry) {
@@ -334,15 +480,12 @@ function recordFix() {
       entry = addEntry(data, id, at);
     }
   }
-  const renamed = many('renamed').map((text) => {
-    const eq = text.indexOf('=');
-    if (eq === -1) fail(`--renamed needs old=new, got "${text}"`);
-    return { from: parseLoc(text.slice(0, eq)), to: parseLoc(text.slice(eq + 1)) };
-  });
+  const renamed = parseRenamed();
   for (const { from, to } of renamed) {
     for (const e of data.entries) if (sameLoc({ file: e.file, symbol: e.symbol }, from)) moveEntry(e, to);
   }
   entry.status = 'fixed';
+  linkTask(entry, run, { task });
   const commit = one('commit', false) || (git(['rev-parse', '--short=12', 'HEAD']) || '').trim() || undefined;
   const fix = { ...(run ? { run } : {}), task, id, at: { file: entry.file, ...(entry.symbol ? { symbol: entry.symbol } : {}) }, commit, created: many('created').map(parseLoc), changed: [at, ...many('changed').map(parseLoc)], renamed };
   data.fixes = data.fixes.filter((f) => !(
@@ -352,7 +495,7 @@ function recordFix() {
   ));
   data.fixes.push(fix);
   save(data);
-  process.stdout.write(`${JSON.stringify({ recorded: fix, label: `${LABEL} ${run ? `${run}/${task}` : task} ${id} ${showLoc(fix.at)}`, ...(matchedOpenEntry ? { matchedOpenEntry } : {}), ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ recorded: fix, linkedBy: 'location', label: trailer(run, task, id, fix.at), ...(matchedOpenEntry ? { matchedOpenEntry } : {}), ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
 }
 
 function setStatus() {
@@ -409,9 +552,12 @@ else if (command === 'record-fix') recordFix();
 else if (command === 'set-status') setStatus();
 else if (command === 'set-advisory') setAdvisory();
 else if (command === 'lookup') lookup();
+else if (command === 'add-finding') addFindings();
 else if (command === 'label') {
   const run = one('run', false);
   const task = one('task');
-  process.stdout.write(`${LABEL} ${run ? `${run}/${task}` : task} ${one('id')} ${showLoc(parseLoc(one('at')))}\n`);
+  const linked = opts.id && opts.at ? [] : linkedTo(load(), run, task);
+  if (linked.length) process.stdout.write(`${linked.map((e) => trailer(run, task, e.id, { file: e.file, symbol: e.symbol })).join('\n')}\n`);
+  else process.stdout.write(`${trailer(run, task, one('id'), parseLoc(one('at')))}\n`);
 }
-else fail('use one of: record-run, record-fix, set-status, set-advisory, lookup, label');
+else fail('use one of: record-run, add-finding, record-fix, set-status, set-advisory, lookup, label');

@@ -4,7 +4,9 @@
 
 ## Contents
 - Blind audit rule
+- A finding's identity
 - After the challenge: recording a run
+- Findings added after the run was recorded
 - Advisory note recurrence and muting
 - Planning: checking history before changing code
 - Remediation and delivery: recording each fix
@@ -15,13 +17,23 @@
 
 Every audit still examines the whole codebase from scratch. Never read `.audit/history.json` or call `history.mjs` before Phase 0, Passes 1 to 4, and the challenge (`references/challenge.md`) are all written. The only time `history.mjs` is read before an audit ends is `lookup` during planning on an already-complete run.
 
+## A finding's identity
+
+A finding has to be written down the same way every time, or a later run cannot recognise it and a fix cannot be tied to it. Three rules, and the script enforces them:
+
+- **One checklist ID per finding.** Never a joined ID such as `PW-03/PW-05`. A task that fixes two checklist items records two findings with the same `task`.
+- **`symbol` is a name that is really in the file:** the function, component, route, test title or key the problem sits in, spelled as the code spells it (`takeStored`, `createDocumentSaves.save`, `keeps the newest save`). Never a label made up for the report (`createMapList-deps`, `the save race`, `PasswordForm and EmailForm`). Leave `symbol` out for a finding about a whole file. One finding names one place.
+- **`task` is the finding's task ID in this run** (`P2-07`). It is what ties a fix to its finding: `record-fix` looks the finding up by run and task, so the fix reaches it even when the fix is described under another function, another file or another checklist ID.
+
+`record-run` and `add-finding` check every finding before they write anything. If a symbol is not in its file, the file is not in the working tree, an ID is not one checklist ID, or a finding is listed twice, they stop, list every problem and record nothing. Correct the list and run the command again; never change a finding to make it pass, only its `id`, `file` and `symbol` so that they name the real place. `--lenient` turns the refusals into warnings and is only for a finding about a file that no longer exists.
+
 ## After the challenge: recording a run
 
 At the end of Stage 1 (once the challenge is written and every confirmed finding in this run is verified on its own), write the open and confirmed findings of this run as a JSON array to `.audit/runs/<run-id>/scratch/findings.json`:
 
 ```json
 [
-  { "id": "QUAL-02", "file": "src/a.js", "symbol": "helper" }
+  { "id": "QUAL-02", "file": "src/a.js", "symbol": "helper", "task": "P2-07" }
 ]
 ```
 
@@ -43,6 +55,18 @@ Use its JSON output to write Section 6 ("Since Last Audit") in `code-health-repo
 | `fixed` | Recorded fixed earlier and not found in this run. |
 | `settled` / `accepted` | Recorded as settled or accepted in `.audit/history.json`. Still verify against today's code under "Earlier decisions are re-evaluated" in `SKILL.md`; if the reason no longer holds, raise it to Decisions Needed. |
 | `gone` / `not-compared` | Previously open, not found this time with no recorded fix (`gone` if the file still exists; `not-compared` if the file disappeared with no git rename). |
+
+## Findings added after the run was recorded
+
+`record-run` runs once per run. A task created later, from an outside review, a decision, a Probable item that was settled, or a problem found while fixing, is recorded when it is queued:
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" add-finding --run <run-id> --findings .audit/runs/<run-id>/scratch/added-<date>.json
+```
+
+The file has the same shape, with `task` on every finding and, where it helps, `"source": "review" | "decision" | "fix"`. The output gives each one the same labels as `record-run`. Adding a finding that is already recorded for the run changes nothing except tying the task to it, so it is safe to repeat.
+
+A run recorded by an earlier version of the skill has no task links. Tie them once by running `add-finding --lenient` with that run's findings list and each finding's `task`.
 
 ## Advisory note recurrence and muting
 
@@ -69,23 +93,25 @@ Check for earlier fixes, comebacks, or `follows-fix` links at that location, and
 
 ## Remediation and delivery: recording each fix
 
-First run `lookup --at <file>` to check whether an earlier or open entry already exists and match the exact `<file#symbol>` recorded by `record-run` (using one canonical checklist ID per entry, never slash-joined IDs like `PW-03/PW-05`). If `record-fix` gets a slightly different or omitted symbol name, it auto-matches only when there is a single open entry for that `(id, file)`; when multiple open entries share `(id, file)`, it leaves them untouched and emits a warning.
+A fix is recorded against its finding by run and task. Do not retype the finding's checklist ID or place: that is how fixes and findings drifted apart.
 
 Before committing a proven fix, generate its commit trailer:
 
 ```bash
-node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" label --run <run-id> --task <TASK-ID> --id <CHECK-ID> --at <file#symbol>
+node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" label --run <run-id> --task <TASK-ID>
 ```
 
-That emits `Codedetective-Fix: <run-id>/<TASK-ID> <CHECK-ID> <file#symbol>`. Include it as the final line of the commit message (`references/delivery.md`).
+That emits one line per finding the task covers, `Codedetective-Fix: <run-id>/<TASK-ID> <CHECK-ID> <file#symbol>`. Put the lines at the end of the commit message (`references/delivery.md`).
 
 Immediately after committing (or under `Delivery: ask`, once Proof of done is met, and again with `--commit <short-sha>` once committed), record the fix:
 
 ```bash
-node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" record-fix --run <run-id> --task <TASK-ID> --id <CHECK-ID> --at <file#symbol> --commit <short-sha> [--created <file#symbol>]... [--changed <file#symbol>]... [--renamed <old#sym=new#sym>]...
+node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" record-fix --run <run-id> --task <TASK-ID> --commit <short-sha> [--at <file#symbol>] [--created <file#symbol>]... [--changed <file#symbol>]... [--renamed <old#sym=new#sym>]...
 ```
 
-Pass `--created` for new files/symbols, `--changed` for additional files/symbols modified, and `--renamed` whenever the fix moved or renamed a symbol so later audits still match it.
+Pass `--at` when the change was made somewhere other than where the finding was recorded, `--created` for new files or symbols, `--changed` for other files or symbols the fix modified, and `--renamed` whenever the fix moved or renamed a symbol, so later audits still match it. The output says `"linkedBy": "task"` when the fix reached its finding through the task.
+
+If the script answers that no finding is recorded for the task, the task was created after the run was recorded and never added: add it with `add-finding`, then record the fix. Only for a run with no task links at all does `record-fix` fall back to `--id <CHECK-ID> --at <file#symbol>`, matching by place (`"linkedBy": "location"`); it then ties the task to the entry it matched.
 
 ## Decisions: settling circles and updating status
 

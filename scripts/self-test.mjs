@@ -260,7 +260,7 @@ function hist(repo, args) {
 function run(repo, id, findings) {
   const file = path.join(tmp, `${path.basename(repo)}-${id}.json`);
   fs.writeFileSync(file, JSON.stringify(findings));
-  const r = hist(repo, ['record-run', '--run', id, '--findings', file]);
+  const r = hist(repo, ['record-run', '--lenient', '--run', id, '--findings', file]);
   assert(r.code === 0 && r.json, `record-run failed: ${r.out}`);
   return r.json;
 }
@@ -514,7 +514,7 @@ function runAdv(repo, id, findings, advisories) {
   const aFile = path.join(tmp, `${path.basename(repo)}-${id}-a.json`);
   fs.writeFileSync(fFile, JSON.stringify(findings));
   fs.writeFileSync(aFile, JSON.stringify(advisories));
-  const r = hist(repo, ['record-run', '--run', id, '--findings', fFile, '--advisories', aFile]);
+  const r = hist(repo, ['record-run', '--lenient', '--run', id, '--findings', fFile, '--advisories', aFile]);
   assert(r.code === 0 && r.json, `record-run with advisories failed: ${r.out}`);
   return r.json;
 }
@@ -576,6 +576,104 @@ check('history: lookup includes advisories and loads older history.json without 
 });
 
 fs.rmSync(tmp, { recursive: true, force: true });
+// ---- history: a finding's identity (real names from the code, and the task that ties a fix to it) ----
+// These call record-run the way the skill does, without --lenient.
+function jsonFile(repo, tag, value) {
+  const file = path.join(tmp, `${path.basename(repo)}-${tag}.json`);
+  fs.writeFileSync(file, JSON.stringify(value));
+  return file;
+}
+const strictRun = (repo, id, findings) => hist(repo, ['record-run', '--run', id, '--findings', jsonFile(repo, `${id}-strict`, findings)]);
+const addFindings = (repo, id, tag, findings) => hist(repo, ['add-finding', '--run', id, '--findings', jsonFile(repo, `${id}-${tag}`, findings)]);
+function identityRepo(name) {
+  const repo = historyRepo(name);
+  change(repo, 'src/store.js', 'export function takeStored(id) { return id; }\nexport function putState(state) { return state; }\nexport const saves = { flush() {} };\n', 'store');
+  change(repo, 'test/store.test.js', "test('keeps the newest save', () => {});\n", 'test');
+  return repo;
+}
+const statusAt = (repo, at) => (hist(repo, ['lookup', '--at', at]).json.findings.find((f) => f.at === at) || {}).status;
+const entryCount = (repo) => JSON.parse(fs.readFileSync(path.join(repo, '.audit', 'history.json'), 'utf8')).entries.length;
+
+check('identity: a label that is not in the file is refused, and nothing is recorded', () => {
+  const repo = identityRepo('id-anchor');
+  const bad = strictRun(repo, 'r1', [{ id: 'ARCH-02', file: 'src/store.js', symbol: 'createMapList-deps', task: 'P2-01' }]);
+  assert(bad.code === 2 && bad.out.includes('createMapList-deps') && bad.out.includes('nothing was recorded'), `a made-up label was accepted: ${bad.out}`);
+  const missing = strictRun(repo, 'r1', [{ id: 'ARCH-02', file: 'src/nowhere.js', symbol: 'takeStored', task: 'P2-01' }]);
+  assert(missing.code === 2 && missing.out.includes('not in the working tree'), `a file that does not exist was accepted: ${missing.out}`);
+  assert(!fs.existsSync(path.join(repo, '.audit', 'history.json')), 'history.json was written by a refused run');
+});
+
+check('identity: real names are accepted: a function, a dotted name, a test title and a whole file', () => {
+  const repo = identityRepo('id-accept');
+  const ok = strictRun(repo, 'r1', [
+    { id: 'ARCH-02', file: 'src/store.js', symbol: 'takeStored', task: 'P2-01' },
+    { id: 'SEC-18', file: 'src/store.js', symbol: 'saves.flush', task: 'P2-02' },
+    { id: 'ARCH-05', file: 'test/store.test.js', symbol: 'keeps the newest save', task: 'P2-03' },
+    { id: 'QUAL-03', file: 'src/a.js', task: 'P2-04' },
+  ]);
+  assert(ok.code === 0 && ok.json.findings.length === 4 && !ok.json.warnings, `real names were refused or warned about: ${ok.out}`);
+  assert(ok.json.findings.every((f) => f.task), 'the task was not reported back with each finding');
+});
+
+check('identity: two checklist IDs in one finding, and the same finding twice, are refused', () => {
+  const repo = identityRepo('id-ids');
+  const joined = strictRun(repo, 'r1', [{ id: 'PW-03/PW-05', file: 'src/store.js', symbol: 'takeStored', task: 'P2-01' }]);
+  assert(joined.code === 2 && joined.out.includes('not one checklist ID'), `a joined ID was accepted: ${joined.out}`);
+  const twice = strictRun(repo, 'r1', [{ id: 'SEC-18', file: 'src/store.js', symbol: 'putState', task: 'P2-01' }, { id: 'SEC-18', file: 'src/store.js', symbol: 'putState', task: 'P2-02' }]);
+  assert(twice.code === 2 && twice.out.includes('listed twice'), `a repeated finding was accepted: ${twice.out}`);
+});
+
+check('identity: a fix reaches its finding by task, even when it names another function', () => {
+  const repo = identityRepo('id-task');
+  strictRun(repo, 'r1', [{ id: 'ARCH-02', file: 'src/store.js', symbol: 'takeStored', task: 'P2-01' }]);
+  const fix = hist(repo, ['record-fix', '--run', 'r1', '--task', 'P2-01', '--id', 'ARCH-02', '--at', 'src/store.js#putState']);
+  assert(fix.code === 0 && fix.json.linkedBy === 'task' && fix.json.recorded.at.symbol === 'takeStored', `the fix was not tied to its finding: ${fix.out}`);
+  assert(statusAt(repo, 'src/store.js#takeStored') === 'fixed', 'the finding was not marked fixed');
+  assert(entryCount(repo) === 1, `the fix created a second entry (${entryCount(repo)})`);
+  const again = strictRun(repo, 'r2', [{ id: 'ARCH-02', file: 'src/store.js', symbol: 'takeStored', task: 'P2-09' }]);
+  assert(labelOf(again.json, 'ARCH-02') === 'came-back', `the comeback was not seen: ${again.out}`);
+});
+
+check('identity: a fix reaches its finding by task with no --id or --at, and with a different checklist ID', () => {
+  const repo = identityRepo('id-task-bare');
+  strictRun(repo, 'r1', [{ id: 'SEC-18', file: 'src/store.js', symbol: 'putState', task: 'P2-01' }, { id: 'ARCH-02', file: 'src/store.js', symbol: 'takeStored', task: 'P2-02' }]);
+  const bare = hist(repo, ['record-fix', '--run', 'r1', '--task', 'P2-01']);
+  assert(bare.code === 0 && bare.json.recorded.id === 'SEC-18' && bare.json.label.includes('r1/P2-01 SEC-18 src/store.js#putState'), `a bare fix was not recorded: ${bare.out}`);
+  const other = hist(repo, ['record-fix', '--run', 'r1', '--task', 'P2-02', '--id', 'PROJ-04', '--at', 'src/a.js']);
+  assert(other.code === 0 && other.json.recorded.id === 'ARCH-02' && other.json.warnings.some((w) => w.includes('PROJ-04')), `a fix under another ID was not tied to its finding: ${other.out}`);
+  assert(statusAt(repo, 'src/store.js#takeStored') === 'fixed' && entryCount(repo) === 2, 'the fix under another ID went to a new entry');
+  const none = hist(repo, ['record-fix', '--run', 'r1', '--task', 'P2-77']);
+  assert(none.code === 2 && none.out.includes('add-finding'), `a fix for an unknown task without a place was accepted: ${none.out}`);
+});
+
+check('identity: one task that covers two findings fixes both', () => {
+  const repo = identityRepo('id-two');
+  strictRun(repo, 'r1', [{ id: 'SEC-18', file: 'src/store.js', symbol: 'putState', task: 'P2-01' }, { id: 'SEC-18', file: 'src/store.js', symbol: 'takeStored', task: 'P2-01' }]);
+  const fix = hist(repo, ['record-fix', '--run', 'r1', '--task', 'P2-01']);
+  assert(fix.code === 0 && fix.json.alsoRecorded.length === 1 && fix.json.label.split('\n').length === 2, `both findings were not recorded: ${fix.out}`);
+  hist(repo, ['record-fix', '--run', 'r1', '--task', 'P2-01', '--commit', 'abc1234']);
+  const data = JSON.parse(fs.readFileSync(path.join(repo, '.audit', 'history.json'), 'utf8'));
+  assert(data.fixes.length === 2 && data.fixes.every((f) => f.commit === 'abc1234'), `recording the fix again lost or doubled a record: ${JSON.stringify(data.fixes)}`);
+  assert(statusAt(repo, 'src/store.js#putState') === 'fixed' && statusAt(repo, 'src/store.js#takeStored') === 'fixed', 'one of the two findings is not fixed');
+});
+
+check('identity: a finding added after the run was recorded joins that run and can be fixed by task', () => {
+  const repo = identityRepo('id-add');
+  const early = addFindings(repo, 'r1', 'early', [{ id: 'SEC-18', file: 'src/store.js', symbol: 'putState', task: 'P2-05' }]);
+  assert(early.code === 2 && early.out.includes('not recorded yet'), `add-finding ran before the run was recorded: ${early.out}`);
+  strictRun(repo, 'r1', [{ id: 'ARCH-02', file: 'src/store.js', symbol: 'takeStored', task: 'P2-01' }]);
+  const added = addFindings(repo, 'r1', 'review', [{ id: 'SEC-18', file: 'src/store.js', symbol: 'putState', task: 'P2-05', source: 'review' }]);
+  assert(added.code === 0 && added.json.added === 1 && added.json.findings[0].label === 'first-run', `the finding was not added: ${added.out}`);
+  const twice = addFindings(repo, 'r1', 'review2', [{ id: 'SEC-18', file: 'src/store.js', symbol: 'putState', task: 'P2-05' }]);
+  assert(twice.json.added === 0 && twice.json.findings[0].label === 'already-recorded' && entryCount(repo) === 2, `adding it again changed the history: ${twice.out}`);
+  const madeUp = addFindings(repo, 'r1', 'bad', [{ id: 'SEC-18', file: 'src/store.js', symbol: 'the save race', task: 'P2-06' }]);
+  assert(madeUp.code === 2, `add-finding accepted a made-up label: ${madeUp.out}`);
+  const fix = hist(repo, ['record-fix', '--run', 'r1', '--task', 'P2-05']);
+  assert(fix.code === 0 && fix.json.linkedBy === 'task' && statusAt(repo, 'src/store.js#putState') === 'fixed', `the added finding could not be fixed by task: ${fix.out}`);
+  const label = hist(repo, ['label', '--run', 'r1', '--task', 'P2-01']).out.trim();
+  assert(label === 'Codedetective-Fix: r1/P2-01 ARCH-02 src/store.js#takeStored', `label by task printed: ${label}`);
+});
+
 const failed = results.filter(([, status]) => status.startsWith('FAILED'));
 for (const [name, status] of results) process.stdout.write(`${status === 'ok' ? 'ok     ' : status === 'skipped' ? 'skipped' : 'FAILED '} ${name}${status.startsWith('FAILED') ? `\n        ${status.slice(8)}` : ''}\n`);
 process.stdout.write(`\n${results.length - failed.length} of ${results.length} checks passed${results.some(([, s]) => s === 'skipped') ? ' (skipped checks need a tool that is not installed here)' : ''}.\n`);

@@ -227,7 +227,7 @@ Then stop. This is the developer's time to read and decide. Do not start plannin
 - **Findings they choose not to fix.** Recorded as Accepted with their reason; the task leaves the queue.
 - **Earlier decisions.** For each one the report lists, they keep it, reverse it or update its reason, and say which side of any conflict is true. A reversed decision becomes a queued task, or a Decision Needed if its fix depends on a choice. Update `.audit/accepted.md` with the outcome and today's date.
 
-Recompute the verdict after their answers and say what changed. Sync accepted items, settled circles and reversed decisions in `.audit/history.json` using `scripts/history.mjs set-status` (`references/history.md`). Planning covers only what is still in the queue. End the decision step with the next-step question.
+Recompute the verdict after their answers and say what changed. Sync accepted items, settled circles and reversed decisions in `.audit/history.json` using `scripts/history.mjs set-status` (`references/history.md`). Record any task created after the run was recorded (from a decision, a settled Probable item or an outside review) with `scripts/history.mjs add-finding`, so its fix can be tied to it. Planning covers only what is still in the queue. End the decision step with the next-step question.
 
 ## Planning
 
