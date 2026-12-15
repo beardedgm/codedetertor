@@ -127,7 +127,7 @@ Write `code-health-report.md` in the current run's folder (`.audit/runs/<run-id>
 ```markdown
 # <Project Name>: Code Health & Self-Remediation Plan
 
-**Verdict:** <Audit in progress (Pass N of 4, or Challenge) | Standard met | Standard met, with gaps | Fixes remaining>: <one line with the evidence, e.g. "38 of 48 gated items passed, 7 not applicable, 2 confirmed by developer (SEC-15, ARCH-06), 1 accepted and reconfirmed today (SEC-16), at commit abc123 on 2026-11-06", or open task counts by priority, or "All findings fixed through commit def456; run /codedetective new to confirm the standard is met">
+**Verdict:** <Audit in progress (Pass N of 4, Challenge, or Carry-forward) | Standard met | Standard met, with gaps | Fixes remaining>: <one line with the evidence, e.g. "38 of 48 gated items passed, 7 not applicable, 2 confirmed by developer (SEC-15, ARCH-06), 1 accepted and reconfirmed today (SEC-16), at commit abc123 on 2026-11-06", or open task counts by priority, or "All findings fixed through commit def456; run /codedetective new to confirm the standard is met">
 
 ## 0. Progress
 - Run: <run-id>, started <date and time> against commit <short hash>
@@ -143,6 +143,7 @@ Write `code-health-report.md` in the current run's folder (`.audit/runs/<run-id>
 - Full report presented: <date, or "not yet">
 - Decisions: <n waiting on the developer | all answered on date>
 - External reviews: <none | date, name, n claims: n confirmed (n missed by the audit), n already in the report, n refuted, n not settled>
+- Carried forward: <none | n listed: n still there (now tasks), n fixed, n wrong, n closed, n without a result yet; repeat rate n of m known open problems found by this run itself (x%)>
 - Remediation: <n of m tasks done; open tasks by priority (P0 n, P1 n, P2 n); next eligible task ID; the next step and its command>
 - Active batch plan: <plans/batch-<name>.md, tasks remaining | none>
 - Open pull requests: <none | #n (task or group; checks running, green, or failing), ...>
@@ -195,7 +196,15 @@ Only when there is a previous run. After the challenge finishes, run `scripts/hi
 - **New:** found now, not in earlier runs.
 - **Fixed:** recorded fixed earlier, not found now.
 - **Settled / Accepted:** carried status from `.audit/history.json`, re-verified against today's code.
-- **Gone / Not compared:** earlier open finding not seen now with no recorded fix (`gone` if the file still exists; `not-compared` if the file disappeared without a git rename, or from an unmatched legacy run).
+- **Judged before:** an earlier run re-checked it by name and judged it wrong or closed it, and this run found it again (`refuted-before`, `closed-before`). Say what the earlier reason was and whether it still holds.
+- **Carried forward:** reported by an earlier run, no fix recorded, and not found by this run's own look. Each is re-checked by name and listed with its result (`references/history.md`):
+
+| Finding | From | Result | Task now, or what shows it |
+|---|---|---|---|
+| SEC-18 src/store.js#putState | 2026-12-02-0713/P2-14 | Still there | P2-31 (not found by this run's own look) |
+| ARCH-02 src/store.js#takeStored | 2026-12-02-0713/P2-09 | Fixed | takeStored now checks the version (abc1234) |
+
+- **Repeat rate:** one line from `resolve-carried`: "This run found 6 of 60 known open problems by itself (repeat rate 10%)." Never leave it out, and never soften a low one.
 
 ## 7. Top Systemic Risks
 Up to five highest-impact Confirmed risks. If fewer than five meet the bar, list only those.
@@ -367,7 +376,7 @@ PROGRESS: <Queued | Planned | In progress | Done | Resolved: reason | Blocked: r
 PLAN: <plans/<file>.md in the run folder once a plan is approved, or "none">
 DELIVERY: <not delivered | branch <name>, commit <short hash> | PR #<n> open, merges by <GitHub auto-merge | the skill | the developer> | PR #<n> merged <short hash> | PR #<n> blocked: <reason>>
 CHECK_ID: <Checklist ID, e.g. SEC-03, or PROJ-NN for a project-specific finding>
-SOURCE: <"audit" | challenge (<area>, CH-NN) | external review (<name>, <date>, EXT-NN); in every case the evidence below is what the audit gathered itself>
+SOURCE: <"audit" | challenge (<area>, CH-NN) | carried (from <run-id>/<TASK-ID>) | external review (<name>, <date>, EXT-NN); in every case the evidence below is what the audit gathered itself>
 SUBSYSTEM: <Comma-separated list of affected areas>
 STANDARD: <Security: OWASP Top 10:2025 category and ASVS 5.0 chapter. Others: the source tag on the checklist item (a CWE ID or named practice from sources.md). PROJ-NN: the closest source, or "none">
 TARGET_SYMBOLS:
