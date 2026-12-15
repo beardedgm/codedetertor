@@ -24,15 +24,15 @@ Every audit still examines the whole codebase from scratch. Never read `.audit/h
 
 A finding has to be written down the same way every time, or a later run cannot recognise it and a fix cannot be tied to it. Three rules, and the script enforces them:
 
-- **One checklist ID per finding.** Never a joined ID such as `PW-03/PW-05`. A task that fixes two checklist items records two findings with the same `task`.
-- **`symbol` is a name that is really in the file:** the function, component, route, test title or key the problem sits in, spelled as the code spells it (`takeStored`, `createDocumentSaves.save`, `keeps the newest save`). Never a label made up for the report (`createMapList-deps`, `the save race`, `PasswordForm and EmailForm`). Leave `symbol` out for a finding about a whole file. One finding names one place.
+- **One checklist ID per finding.** Never a joined ID such as `PW-03/PW-05`. A task that fixes two different problems records two findings with the same `task`. One problem that fails several items is one finding, under the item that "One problem, one finding" in `references/audit.md` picks.
+- **`symbol` is a name that is really in the file:** the function, component, route, test title or key the problem sits in, spelled as the code spells it (`takeStored`, `createDocumentSaves.save`, `keeps the newest save`). Never a label made up for the report (`createMapList-deps`, `the save race`, `PasswordForm and EmailForm`). Leave `symbol` out for a finding about a whole file. One finding names one place. An endpoint is the one name written differently from the code: `POST /password-resets`, the method and the path (`references/fixed-questions.md`), which the script accepts when the file holds both.
 - **`task` is the finding's task ID in this run** (`P2-07`). It is what ties a fix to its finding: `record-fix` looks the finding up by run and task, so the fix reaches it even when the fix is described under another function, another file or another checklist ID.
 
 `record-run` and `add-finding` check every finding before they write anything. If a symbol is not in its file, the file is not in the working tree, an ID is not one checklist ID, or a finding is listed twice, they stop, list every problem and record nothing. Correct the list and run the command again; never change a finding to make it pass, only its `id`, `file` and `symbol` so that they name the real place. `--lenient` turns the refusals into warnings and is only for a finding about a file that no longer exists.
 
 ## Before recording a run: the second look
 
-A P2 confirmed only by reading or tracing needs two independent looks before it enters the queue ("A P2 needs two looks" in `references/audit.md`). For each such P2 that only one look of this audit reported, ask whether an earlier audit saw it. Write them to `.audit/runs/<run-id>/scratch/candidates.json`, in the same shape as findings, and run this before `record-run`:
+A P2 confirmed only by reading or tracing needs two independent looks before it enters the queue ("A P2 needs two looks" in `references/audit.md`). For each such P2 that only one look of this audit reported (after a self-challenge: every such P2, because the two looks were one reviewer), ask whether an earlier audit saw it. Write them to `.audit/runs/<run-id>/scratch/candidates.json`, in the same shape as findings, and run this before `record-run`:
 
 ```bash
 node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" second-look --run <run-id> --candidates .audit/runs/<run-id>/scratch/candidates.json
@@ -43,7 +43,7 @@ It writes nothing. For each candidate it prints `seenBefore` and, when true, `wh
 | Output | What to do |
 |---|---|
 | `seenBefore: true` | Two looks have now reported it. It is a task: put it in `findings.json`. |
-| `seenBefore: false` | It is held. Put it in `advisories.json` with `"held": true`, adding `"challenge": "only"` when the challenge was the look that reported it, and list it in Section 5 under "Held for a second look". |
+| `seenBefore: false` | It is held. Put it in `advisories.json` with `"held": true`, adding `"challenge": "only"` when the challenge was the look that reported it or `"challenge": "also"` when both looks of a self-challenge reported it, and list it in Section 5 under "Held for a second look". |
 | `refutedBefore: true` | An earlier audit proved this wrong. Re-check it against that reason before reporting it at all. |
 | `muted: true` | The developer muted this note. It stays muted and is not a second look. |
 
@@ -59,7 +59,7 @@ At the end of Stage 1 (once the challenge is written and every confirmed finding
 ]
 ```
 
-`challenge` says what the second look did with the finding: `"only"` when the challenge found it and the first look had missed it, `"also"` when both found it (the claim's result was "Already in the report"), `"out"` when the finding is shown by a tool's output or a local run, which the challenge does not repeat (a lint or type error, a skipped test, a test that failed on its second run). Leave it out for a finding the challenge could have reported and did not. The priority is read from the task ID (`P0-`, `P1-`, `P2-`); give `"priority"` only when the task ID does not start that way.
+`challenge` says what the second look did with the finding: `"only"` when the challenge found it and the first look had missed it, `"also"` when both found it (the claim's result was "Already in the report"), `"out"` when the challenge was never asked for it: the finding rests on an analyzer's output or on running the project's own tests (a lint or type error, an unused export), is a failure of T1 to T6 however it was answered (a skipped test, a test with no assertion, a test that failed on its second run), or is a Pass 4 quality item. Any other finding is never `out`, even when a run also proves it. Leave it out for a finding the challenge could have reported and did not. The priority is read from the task ID (`P0-`, `P1-`, `P2-`); give `"priority"` only when the task ID does not start that way, or when one task fixes findings of different priority and this finding's own is lower than the task's.
 
 Then run (adding `--advisories` when Section 5 has advisory notes):
 
@@ -127,7 +127,7 @@ Add `--second-look self` after a self-challenge. It reads `.audit/history.json`,
 
 | Line | What it says | Where it comes from |
 |---|---|---|
-| Two looks | How many problems the first look found, how many the challenge found, how many both found, and how many the first look had missed. P0 and P1 are given separately, and so is the number held for a second look. | The `challenge` marks on this run's findings, plus the notes held for a second look. Pass 4 quality items (`QUAL-`) and findings marked `"out"` stay out, because the challenge does not look for them. Carried findings and findings added later are not counted as the first look. |
+| Two looks | How many problems the first look found, how many the challenge found, how many both found, and how many the first look had missed. P0 and P1 are given separately, and so is the number held for a second look. | The `challenge` marks on this run's findings, plus the notes held for a second look. Pass 4 quality items (`QUAL-`) and findings marked `"out"` stay out, because the challenge is not asked for them. Carried findings and findings added later are not counted as the first look. |
 | Found again | The repeat rate: of the known problems still in the code, the share this run found by itself. | The carry-forward results. |
 | Still unfound | An estimate of how many more problems of the same kind neither look found, with a likely range, and the share of the estimated total that was found. | The overlap between the two looks (below). |
 | P2 backlog | How many P2 findings this audit recorded, against the audits before it. | The task IDs recorded with each run. |
@@ -136,7 +136,7 @@ Add `--second-look self` after a self-challenge. It reads `.audit/history.json`,
 - It tends to run low. Easy problems are found by both looks and hard ones by neither, which makes the overlap look better than it is. A study of this method on software inspections found that with few reviewers it can underestimate substantially ("A comprehensive evaluation of capture-recapture models for estimating software defect content", IEEE Transactions on Software Engineering 26(6), 2000).
 - With fewer than 7 problems found by both looks the script marks it `weak` and the line says to treat it as a rough guide. That cutoff is the script's own.
 - With nothing found by both looks, or nothing found by one of them, there is no estimate, and the line says why.
-- After a self-challenge the two looks were not independent, so the real number is higher, and the line says so.
+- After a self-challenge there is no estimate, and the line says why: what one reviewer finds twice says nothing about what it missed both times.
 
 **Reading the lines.** The repeat rate is the plainest of them: expect this run to have missed about the same share of the problems nobody has reported yet as it missed of the known ones. A run that reaches Standard met with a low repeat rate or a large estimate has still reached it, and the lines beside the verdict say how much that is worth. If `warnings` says no finding carries a `challenge` mark although the challenge confirmed problems, add the marks with `add-finding` (it changes nothing else on a finding that is already recorded) and run `trust` again. For a run recorded by an older version, take the marks from its Challenge section the same way; if they cannot be recovered, write "not measured by the version that ran the audit" for the Two looks and Still unfound lines instead of the zeros the script prints.
 

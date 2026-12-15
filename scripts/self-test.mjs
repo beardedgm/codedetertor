@@ -614,6 +614,19 @@ check('identity: real names are accepted: a function, a dotted name, a test titl
   assert(ok.json.findings.every((f) => f.task), 'the task was not reported back with each finding');
 });
 
+check('identity: an endpoint is named by its method and path, and one that is not registered in the file is refused', () => {
+  const repo = identityRepo('id-route');
+  change(repo, 'src/routes.js', "route('POST', '/password-resets', () => {});\nrouter.put('/password-resets', () => {});\n", 'routes');
+  const ok = strictRun(repo, 'r1', [
+    { id: 'SEC-16', file: 'src/routes.js', symbol: 'POST /password-resets', task: 'P1-01' },
+    { id: 'SEC-16', file: 'src/routes.js', symbol: 'PUT /password-resets', task: 'P1-01' },
+  ]);
+  assert(ok.code === 0 && ok.json.findings.length === 2 && !ok.json.warnings, `a method and path were refused: ${ok.out}`);
+  assert(entryCount(repo) === 2, 'two methods on one path were not kept as two findings');
+  const bad = strictRun(repo, 'r2', [{ id: 'SEC-16', file: 'src/routes.js', symbol: 'DELETE /accounts', task: 'P1-01' }]);
+  assert(bad.code === 2 && bad.out.includes('DELETE /accounts'), `a route that is not in the file was accepted: ${bad.out}`);
+});
+
 check('identity: two checklist IDs in one finding, and the same finding twice, are refused', () => {
   const repo = identityRepo('id-ids');
   const joined = strictRun(repo, 'r1', [{ id: 'PW-03/PW-05', file: 'src/store.js', symbol: 'takeStored', task: 'P2-01' }]);
@@ -771,7 +784,8 @@ check('trust: the two looks are counted from the challenge marks, and quality-to
   assert(t.lines.length === 4 && t.lines[0].includes('found 9 problems') && t.lines[0].includes('3 that it had missed') && t.lines[2].includes('about 5 more') && t.lines[2].includes('rough guide'), `the sentences are wrong: ${JSON.stringify(t.lines)}`);
   assert(![0x2014, 0x2013].some((code) => t.lines.join(' ').includes(String.fromCharCode(code))), 'a sentence contains a long dash');
   const self = trustOf(repo, 'r1', ['--second-look', 'self']).json;
-  assert(self.lines[2].includes('same agent'), 'a self-challenge was not called out in the estimate');
+  assert(self.lines[2].includes('same agent') && self.lines[2].startsWith('Still unfound: no estimate') && self.unfound.basis === 'none', `a self-challenge still gave an estimate: ${self.lines[2]}`);
+  assert(self.lines[0].includes('Both looks were made by the same agent'), 'a self-challenge was not called out in the two looks line');
 });
 
 check('trust: with nothing in common, or nothing from the second look, there is no estimate', () => {
@@ -878,8 +892,17 @@ check('second look: held notes are recorded with the look that found them and co
   const c = t.looks.comparable;
   // First look: 4 + 1 both + 2 held. Second look: 1 both + 1 held. The tool-shown finding is in neither.
   assert(c.first === 7 && c.second === 2 && c.both === 1 && c.missedByFirst === 1 && c.held === 3, `the looks were counted wrongly: ${JSON.stringify(c)}`);
-  assert(t.lines[0].includes('3 of all these were reported by one look only') && t.lines[3].includes('and 3 more held for a second look'), `the held notes are not in the sentences: ${JSON.stringify(t.lines)}`);
+  assert(t.lines[0].includes('3 of all these are held as advisory notes until a second, separate look reports them') && t.lines[3].includes('and 3 more held for a second look'), `the held notes are not in the sentences: ${JSON.stringify(t.lines)}`);
   assert(t.backlog.byPriority.P2 === 6, `the backlog should count the six queued findings only: ${JSON.stringify(t.backlog.byPriority)}`);
+  // After a self-challenge, a note both looks reported is held and counts for both looks.
+  const selfRepo = identityRepo('held-self');
+  const selfRec = runWithNotes(selfRepo, 'r1', many('SEC', 2), [
+    { id: 'SEC-18', file: 'src/store.js', symbol: 'takeStored', held: true, challenge: 'also' },
+    { id: 'SEC-18', file: 'src/store.js', symbol: 'putState', held: true },
+  ]);
+  assert(selfRec.code === 0 && selfRec.json.advisories.filter((a) => a.held === 'both').length === 1, `a note both looks reported was not recorded as both: ${selfRec.out}`);
+  const sc = trustOf(selfRepo, 'r1', ['--second-look', 'self']).json.looks.comparable;
+  assert(sc.first === 4 && sc.second === 1 && sc.both === 1 && sc.held === 2, `held notes of a self-challenge were counted wrongly: ${JSON.stringify(sc)}`);
   const bad = strictRun(identityRepo('held-bad'), 'r1', [{ ...A, task: 'P2-01', challenge: 'maybe' }]);
   assert(bad.code === 2 && bad.out.includes('"out"'), `a wrong mark was accepted, or the message does not name "out": ${bad.out}`);
 });

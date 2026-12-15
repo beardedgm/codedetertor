@@ -123,6 +123,9 @@ function anchorProblem(loc) {
   if (text.includes(loc.symbol)) return null;
   const parts = loc.symbol.split(/::|[.#>]/).map((part) => part.trim()).filter(Boolean);
   if (parts.length > 1 && parts.every((part) => text.includes(part))) return null;
+  // An endpoint is named by its method and path, "POST /password-resets"; the code writes the two apart.
+  const route = /^([A-Z]+) (\/\S*)$/.exec(loc.symbol);
+  if (route && text.includes(route[2]) && text.toLowerCase().includes(route[1].toLowerCase())) return null;
   return `"${loc.symbol}" is not in the file; use the function, route, test or key name as the code writes it`;
 }
 function strictProblems(findings) {
@@ -138,7 +141,7 @@ function strictProblems(findings) {
     seenKeys.add(key);
     const anchor = anchorProblem(loc);
     if (anchor) problems.push(`${name}: ${anchor}`);
-    if (raw.challenge !== undefined && !CHALLENGE_MARKS.includes(raw.challenge)) problems.push(`${name}: "challenge" must be "only" (the first look missed it), "also" (both looks found it) or "out" (shown by a tool or a run the challenge does not repeat); leave it out when the challenge could have reported the finding and did not`);
+    if (raw.challenge !== undefined && !CHALLENGE_MARKS.includes(raw.challenge)) problems.push(`${name}: "challenge" must be "only" (the first look missed it), "also" (both looks found it) or "out" (analyzer output, the project's own test runs or a quality item, which the challenge is not asked for); leave it out when the challenge could have reported the finding and did not`);
     if (raw.priority !== undefined && !PRIORITIES.includes(raw.priority)) problems.push(`${name}: "priority" must be P0, P1 or P2`);
   });
   return problems;
@@ -417,7 +420,7 @@ function recordRun() {
       if (adv.aliases.length && !sameLoc(loc, { file: adv.file, symbol: adv.symbol })) moveEntry(adv, loc);
       if (!adv.runs.includes(run)) adv.runs.push(run);
       // A confirmed P2 that only one look reported is held here until a second look reports it.
-      if (raw.held) { adv.held ||= {}; adv.held[run] = raw.challenge === 'only' ? 'challenge' : 'first'; }
+      if (raw.held) { adv.held ||= {}; adv.held[run] = raw.challenge === 'only' ? 'challenge' : raw.challenge === 'also' ? 'both' : 'first'; }
       advisoryReport.push({
         id: adv.id,
         at: showLoc({ file: adv.file, symbol: adv.symbol }),
@@ -605,12 +608,16 @@ function trust() {
   // Confirmed P2s that only one look reported are held as advisory notes. They are still things a look found.
   const held = data.advisories.filter((a) => a.held && a.held[run] && !a.id.startsWith('QUAL-'));
   const heldByChallenge = held.filter((a) => a.held[run] === 'challenge').length;
+  // After a self-challenge a note both looks reported is still held, because the two looks were one reviewer.
+  const heldByBoth = held.filter((a) => a.held[run] === 'both').length;
   both.first += held.length - heldByChallenge;
-  both.second += heldByChallenge;
+  both.second += heldByChallenge + heldByBoth;
+  both.both += heldByBoth;
   both.missedByFirst += heldByChallenge;
   both.held = held.length;
   const serious = looks(comparable.filter((x) => x.priority === 'P0' || x.priority === 'P1'));
-  const unfound = estimateUnfound(both);
+  // One reviewer looking twice finds the same things twice, so the overlap of a self-challenge estimates nothing.
+  const unfound = selfLook ? { basis: 'none', found: both.first + both.second - both.both, why: 'the second look was made by the same agent' } : estimateUnfound(both);
   const summary = carrySummary(data, record);
   const repeat = summary.repeat;
   const known = repeat.foundAgainByThisRun + repeat.missedButStillThere;
@@ -624,16 +631,18 @@ function trust() {
   const lines = [];
   lines.push(`Two looks: the first look found ${plural(both.first, 'problem', 'problems')} of the kind both looks search for. The second look, the challenge, found ${both.second}: ${both.both} that the first look also found, and ${both.missedByFirst} that it had missed.${
     serious.first + serious.second === 0 ? ' Neither look found a P0 or P1.' : ` Of the P0 and P1 problems, the first look found ${serious.first} and the second look found ${serious.second} (${serious.both} the same).`}${
-    held.length ? ` ${held.length} of all these ${held.length === 1 ? 'was' : 'were'} reported by one look only and ${held.length === 1 ? 'is' : 'are'} held as advisory notes until a second look reports ${held.length === 1 ? 'it' : 'them'}.` : ''}`);
+    held.length ? ` ${held.length} of all these ${held.length === 1 ? 'is' : 'are'} held as advisory notes until a second, separate look reports ${held.length === 1 ? 'it' : 'them'}.` : ''}${
+    selfLook ? ' Both looks were made by the same agent.' : ''}`);
   if (!summary.complete) lines.push(`Found again: not final. ${plural(summary.carried.unresolved, 'carried finding still has', 'carried findings still have')} no result.`);
   else if (!known) lines.push('Found again: nothing to measure against. No problem reported by an earlier run was still open in the code.');
   else lines.push(`Found again: this run found ${repeat.foundAgainByThisRun} of ${plural(known, 'known open problem', 'known open problems')} by itself (repeat rate ${Math.round(repeat.rate * 100)}%).${repeat.missedButStillThere ? ` The other ${repeat.missedButStillThere} ${repeat.missedButStillThere === 1 ? 'was' : 'were'} still in the code and ${repeat.missedButStillThere === 1 ? 'was' : 'were'} only found by re-checking by name.` : ''}`);
-  const sameAgent = selfLook ? ' The second look was made by the same agent, so the overlap is inflated and the real number is higher.' : '';
-  if (unfound.basis === 'none') {
+  if (selfLook) {
+    lines.push('Still unfound: no estimate, because the second look was made by the same agent. What one reviewer finds twice says nothing about what it missed both times. An estimate needs a second look by a separate reviewer.');
+  } else if (unfound.basis === 'none') {
     lines.push(`Still unfound: no estimate, because ${unfound.why}. An estimate needs problems that both looks found.${unfound.why.includes('in common') ? ' With nothing in common between them, the number still unfound is probably large.' : ''}`);
   } else {
     lines.push(`Still unfound: about ${unfound.unfound} more of that kind (likely between ${unfound.low} and ${unfound.high}). The two looks together found ${unfound.found}, roughly ${Math.round(unfound.foundShare * 100)}% of what is estimated to be there. This is an estimate from how much the two looks overlapped, and it tends to run low.${
-      unfound.basis === 'weak' ? ` Only ${both.both} ${both.both === 1 ? 'was' : 'were'} found by both looks, so treat it as a rough guide.` : ''}${sameAgent}`);
+      unfound.basis === 'weak' ? ` Only ${both.both} ${both.both === 1 ? 'was' : 'were'} found by both looks, so treat it as a rough guide.` : ''}`);
   }
   const last = earlier[earlier.length - 1];
   const against = !last ? ' There is no earlier audit to compare with.'

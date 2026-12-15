@@ -34,7 +34,7 @@ Caveat: a "starts with our domain" check is bypassable (`ourdomain.com.evil.exam
 ## Input & output
 
 **SEC-07 Injection** [A05; ASVS V1, V2]
-Trace untrusted input into database queries (SQL injection, NoSQL operator injection), shell commands, template rendering, outbound requests (SSRF [A01]), filesystem paths (traversal), deserializers, and regexes (ReDoS). For ReDoS, require a regex on user-controlled input with a demonstrated catastrophic pattern and no upstream length limit.
+Trace untrusted input into database queries (SQL injection, NoSQL operator injection), shell commands, template rendering, outbound requests (SSRF [A01]), filesystem paths (traversal), deserializers, and regexes (ReDoS). For ReDoS, require a regex on user-controlled input with a demonstrated catastrophic pattern and no upstream length limit small enough to keep it fast; report it here, not under PERF-02 or a stack item.
 Caveat: values that look internal (filenames on shared storage, job payloads, data from another service, model output) are untrusted if a user influenced them. Trust follows who wrote the value, not which channel delivered it.
 
 **SEC-08 XSS & Frontend Security** [A05; ASVS V3]
@@ -76,6 +76,8 @@ This item is asked as fixed questions. Read `references/fixed-questions.md` firs
 
 Pin a failure to the critical path's starting point.
 
+- **A path that writes once, or not at all,** holds X2; say which.
+- **X3 follows X1.** A path that carries on as if the step had worked has not told the caller that it failed.
 - **Background work** (a failure inside a scheduled job, timer or worker) is PERF-07's question R2; report it there.
 - **Priority** follows the task schema. A failure of X1 on an access or payment path is a security finding and needs the verifier's Survives.
 - **Outside these questions:** error handling on a path that is not on the list, a message that could be clearer, a call with no time limit. Follow "What falls outside the questions" in `references/fixed-questions.md`.
@@ -86,7 +88,7 @@ Security events (failed logins, authorization denials, admin actions, password r
 **SEC-16 Abuse Controls & Business Flows** [A06; OWASP API4:2023, API6:2023]
 This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these three questions and no others. Each is answered by a trace from the route to the limiter.
 
-Of each endpoint of these kinds (found by search, from the route table and from the callers of each outside service recorded in Phase 0; list every one): signing in, signing up, password reset, and sending a verification or an invite; upload signing and uploads; and any endpoint that calls a paid third-party service.
+Of each endpoint of these kinds (found by search, from the route table and from the callers of each outside service recorded in Phase 0; list every one): signing in, signing up, password reset, and sending a verification or an invite; upload signing and uploads; and any endpoint that calls a paid third-party service. An upload endpoint takes a file's bytes as the request body or as a multipart part, or signs a URL for one. An endpoint that takes data inside a JSON body is not one; the pipeline's A3 covers its size.
 
 | | Holds when | A failure shows |
 |---|---|---|
@@ -99,17 +101,18 @@ Of the request pipeline as a whole, and of each upload endpoint:
 |---|---|---|
 | A3 | A request body above a stated size is refused before it is parsed or stored. | The parser or upload handler with no size limit. |
 
-Pin a failure of A1 or A2 to the endpoint's handler, and of A3 to the file that sets up the pipeline or to the upload handler.
+Pin a failure of A1 or A2 to the route's registration: the file that registers the route, with the endpoint named by its method and path, `POST /password-resets` ("Units found by search" in `references/fixed-questions.md`). Pin a failure of A3 to the file that sets up the pipeline, or to the upload handler's function.
 
 Caveat: a rate limiter that counts in one process's memory does nothing when more than one instance runs, including the overlap window during a deploy. Counters belong in a shared store.
 
-- **The right limit is a business decision.** A1 holds when a limit exists. Whether its number is right goes under Decisions Needed, never into the queue.
+- **A2 follows A1.** With no limit there is no counter to ask about.
+- **The right limit is a business decision.** A1 asks only whether a limit applies before the costly work. Whether its number is right goes under Decisions Needed, never into the queue. What the limit counts by is outside these questions.
 - **One instance only.** When A2 fails and `.audit/context.md` records that the project runs a single instance, record a Decision Needed in place of a task: ask whether that will stay true, including the moment a deploy overlaps the old instance with the new.
 - **Priority** follows the task schema, by reachable consequence.
-- **Outside these questions:** an endpoint of another kind that could be scripted at scale, the cost of checking one request, stored records that grow without a cap. Follow "What falls outside the questions" in `references/fixed-questions.md`.
+- **Outside these questions:** an endpoint of another kind that could be scripted at scale, a limit counted by something the caller controls or by an address every caller shares, the cost of checking one request, stored records that grow without a cap. Follow "What falls outside the questions" in `references/fixed-questions.md`.
 
 **SEC-17 Webhooks & Integrations** [A08; OWASP API10:2023]
-Inbound webhooks verify signatures, reject replays, and process idempotently. Responses from third-party APIs are validated before use.
+Inbound webhooks verify signatures, reject replays, and process idempotently. Responses from third-party APIs are validated before use. A payment provider's webhook is reported under SEC-24 when the payments section applies.
 Caveat: a secret or unguessable webhook URL is not authentication. Only a verified signature is.
 
 ## Consistency & supply chain
@@ -121,9 +124,11 @@ Of each critical path that creates, changes or deletes stored data (the list in 
 
 | | Holds when | A failure shows |
 |---|---|---|
-| W1 | Two requests that write the same record at the same moment end in a state that one mechanism defines: a transaction, a conditional write or version check, a unique index, or a single atomic operation. | The read, the decision and the write, with nothing that makes them one step. |
+| W1 | Where the path decides from stored data and then writes something that changes what it read (is a credit left, is the code unused, is the name free, which records belong to the account), the read, the decision and the write are one step: a transaction, a conditional write or version check, a unique index, or a single atomic operation. Another request that touches the same record at that moment, on this path or another, cannot slip between them. A path that makes no such decision holds; name its write. | The read, the decision and the write, with nothing that makes them one step. |
 | W2 | The same write sent twice does no harm, as when the write succeeded, the answer was lost and the client tried again: an idempotency key, a natural key or upsert, or an operation that is the same done once or twice. | What the second attempt does: a second row, a second charge, a counter moved twice. |
 | W3 | Whatever makes W1 hold still holds with two instances of the server running, as during a deploy: it lives in the database or a shared store, not in one process's memory. | The in-process lock, map or queue it rests on. |
+
+A critical path that only reads or checks (a guard such as an ownership check) is not asked W1 to W3 and gets no rows. W3 follows W1: when W1 fails there is no mechanism to ask about, and when W1 holds because the path makes no such decision, W3 holds with it.
 
 Of each lock, lease or mutex the code defines, one unit per lock name (found by search):
 
@@ -138,7 +143,7 @@ Of each scheduled job, timer or queue worker that writes (found by search):
 |---|---|---|
 | J1 | It cannot do the same work twice when two instances are live or one run overlaps the next: a lease, a claimed-row update, or work that is the same done once or twice. | The trigger, and the write that would happen twice. |
 
-Pin a failure of W1, W2 or W3 to the critical path's starting point, and of J1 to the job's definition. Pin a failure of L1 or L2 to the lock itself, with its name as the code writes it: the file that declares the name, or, when the name is written where the lock is taken, the function that takes it (the first in path order when several do).
+Pin a failure of W1, W2 or W3 to the critical path's starting point, and of J1 to the job's definition: the function that does its work, not the timer or queue call that starts it. Pin a failure of L1 or L2 to the lock itself, with its name as the code writes it: the file that declares the name, or, when the name is written where the lock is taken, the function that takes it (the first in path order when several do).
 
 - **One instance only.** When W3, L2 or J1 fails only because the protection lives in one process, and `.audit/context.md` records that the project runs a single instance, record a Decision Needed in place of a task: ask whether that will stay true, including the moment a deploy overlaps the old instance with the new.
 - **Priority** follows the task schema, by reachable consequence. A P0 or P1 needs the verifier's Survives like any other.
@@ -152,7 +157,7 @@ Pin a failure of W1, W2 or W3 to the critical path's starting point, and of J1 t
 - Known vulnerabilities from the evidence script (`npm audit` or `osv-scanner`, only if the user allowed network) or the ecosystem equivalent. Record which advisory source was used and its date.
 - Agent instruction and skill files in the repo (`CLAUDE.md`, `AGENTS.md`, skill folders) are treated as code that steers tools, and reviewed for instructions that weaken security.
 
-SEC-19 can be Passed only if a known-vulnerability check actually ran (status `ran` for `npm audit`, `pnpm audit`, `osv-scanner`, or the ecosystem equivalent from `references/tools-by-language.md`). A committed lockfile and clean install scripts are not enough: without an advisory check, SEC-19 is Unverified, and the report says the user can allow network tools to close it.
+SEC-19 can be Passed only if a known-vulnerability check actually ran (status `ran` for `npm audit`, `pnpm audit`, `osv-scanner`, or the ecosystem equivalent from `references/tools-by-language.md`). A committed lockfile and clean install scripts are not enough: without an advisory check, SEC-19 is Unverified, and the report says the user can allow network tools to close it. A project that declares no third-party dependency at all gives an advisory check nothing to read: for it the known-vulnerability bullet is Not Applicable, naming the manifest that shows it, and SEC-19 is judged on the other bullets. This is the one case where an advisory tool's `skipped` or "not set up" status does not leave the item Unverified, whatever the evidence summary prints.
 
 Caveat: a clean audit only means no known advisory matched. It does not detect a newly malicious package or make install scripts safe. Do not recommend runtime sandboxing (such as the Node permission model) as the fix for a supply chain finding; it is defense in depth, not containment.
 
@@ -174,9 +179,9 @@ Provider keys stay server-side; any user-supplied keys are encrypted at rest and
 
 Apply when the app takes payments, runs subscriptions, or gates features by plan.
 
-**SEC-23 Server-side Pricing & Entitlements**
+**SEC-23 Server-side Pricing & Entitlements** [A06]
 Prices, plans and quantities come from the server's own data, never from the client. Access is granted only after a verified payment event (webhook or a server-side status check), not after the client returns from checkout. Plan checks for gated features happen on the server for every request.
 
-**SEC-24 Payment Webhook Processing**
+**SEC-24 Payment Webhook Processing** [A08]
 Payment webhooks verify the provider signature, store processed event IDs to reject replays, process idempotently, and handle out-of-order events. Failed payments, cancellations, refunds and disputes each move the account to a defined state, and access is revoked when it should be.
 Caveat: the checkout success redirect proves nothing about payment. Treat it as navigation only.

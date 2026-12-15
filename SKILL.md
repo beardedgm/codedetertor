@@ -88,11 +88,11 @@ This file holds the rules that apply at every moment. The step-by-step detail is
 | `references/fixing.md` | Before any plan and before any fix | Plan mode; Save approved plans; Single-task plan; What `plan` covers; A plan is a list of pull requests; Batch plan; Drift check; the twelve remediation steps; Proof of done; Fix review; Batch fixing; When the user asks for a commit, pull request or merge |
 | `references/flow.md` | At every stop and on `resume` | The stages, where each one stops, what is asked there |
 | `references/delivery.md` | Before the first fix of a run | How every fix leaves as a pull request |
-| `references/pass-1-security.md` to `pass-4-quality.md` | At the start of that pass | The checklist items |
+| `references/pass-1-security.md` to `pass-4-quality.md` | In Phase 0, and again at the start of that pass | The checklist items |
 | `references/stack-*.md`, `references/tools-by-language.md` | With every pass, for each stack Phase 0 finds | Stack items, and read-only tools for other languages |
-| `references/fixed-questions.md` | Before a pass that holds a fixed-question item | The rules for those items and the critical paths list |
+| `references/fixed-questions.md` | In Phase 0, and before a pass that holds a fixed-question item | The rules for those items and the critical paths list |
 | `references/challenge.md` | After Pass 4 | The second, independent look |
-| `references/history.md` | After the challenge, at the decision step and at each fix | The `history.mjs` commands |
+| `references/history.md` | "A finding's identity" in Phase 0; the rest after the challenge, at the decision step and at each fix | The `history.mjs` commands |
 | `references/report-template.md` | Whenever the report is written or shown | Report structure, task format, context template |
 | `references/runs.md`, `references/external-review.md`, `references/sources.md` | When Audit runs, Modes or a checklist item points to them | Older runs, outside reviews, the standard behind each rule |
 
@@ -143,7 +143,7 @@ Every report opens with a verdict, so reaching the standard is stated plainly in
 | Not Applicable | Yes |
 | Confirmed by developer (a fact outside the code, stated by the developer) | Yes, listed by name in the verdict |
 | Accepted (an answered decision, or a finding the developer chose not to fix, with their reason) | Yes, listed by name in the verdict |
-| Backlog (open P2 tasks, and nothing more serious against the item) | Yes, counted in the verdict as the P2 backlog |
+| Backlog (open P2 tasks or confirmed P2s held for a second look, and nothing more serious against the item) | Yes, counted in the verdict as the P2 backlog |
 | Finding (an open or blocked P0 or P1 task) | No |
 | Unverified (could not be checked) | No |
 | Probable (suggested but not proven, with the step that would settle it) | No, unless it could be P2 at most |
