@@ -75,6 +75,7 @@ A challenger's claim is a lead, never a fact, exactly like a claim from an outsi
 - Write the Challenge section of the report (format in `references/report-template.md`): one row per area, then every claim with its result.
 - Fill in the `Challenge:` line in the Progress section.
 - Update the queue, Checklist Coverage and the verdict. Then carry on to the end of the audit: the "Since last audit" comparison and the full report, which now includes what the challenge found.
+- When the run's findings are written for `history.mjs record-run`, mark each one the challenge reported: `"challenge": "only"` for a problem the first look had missed, `"challenge": "also"` for one that was already in the report. Count a finding once, however many claims pointed at it. These marks are how the report measures what the second look added and estimates what both looks missed (`references/history.md`).
 - In the report shown to the developer, say how many areas were challenged, how many claims came back, and how many proven problems the first look had missed, and mark each task that came from the challenge.
 
 ## When no separate reviewer is available
@@ -82,6 +83,6 @@ A challenger's claim is a lead, never a fact, exactly like a claim from an outsi
 Some agents cannot start a subagent. Then do the second look yourself, as a separate and explicitly adversarial step after Pass 4 is written: go area by area with the same brief, starting from the code and the checklists and not from your own findings.
 
 That is weaker than an independent look, and the report must say so:
-- Record the challenge as a self-challenge in the Progress section and in the Challenge section.
+- Record the challenge as a self-challenge in the Progress section and in the Challenge section, and run `history.mjs trust` with `--second-look self`, so the estimate says that the two looks were not independent.
 - Add a coverage row `CHALLENGE-independent` with outcome Unverified: "No separate reviewer was available; the second look was done by the same agent." The best verdict such a run can reach is **Standard met, with gaps**.
 - The row is settled only by an outside review handed in with `/codedetective review` that the developer confirms was a full review of security, performance and architecture. It then becomes Confirmed by developer, naming the review and its date.

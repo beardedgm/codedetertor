@@ -20,8 +20,10 @@ Before resuming, fixing, planning or reporting status on a run, compare its repo
 - Add any missing task fields (`CHECK_ID`, `SOURCE`, `PLAN`, `VERIFIER`, `DELIVERY`) from what the task already says, leaving a field as "not recorded" rather than inventing it.
 - Passed rows written before proof of pass was required keep their outcome and are marked "proof not recorded"; say in the verdict line how many there are. Never invent the proof afterwards.
 - A run that finished before the challenge existed stays complete. Record "Challenge: not run (older version)" and add a `CHALLENGE-all` coverage row marked Unverified, so its verdict is "Standard met, with gaps" at best; the next `new` audit includes the challenge.
+- A run that finished before earlier findings were carried forward (its Progress section has no `Carried forward:` line) while an earlier run exists stays complete. Record "Carried forward: not run (older version)" and add a `CARRY-all` coverage row marked Unverified, so its verdict is "Standard met, with gaps" at best; the next `new` audit carries them forward.
+- Add the "How far to trust it" block under the verdict line from `scripts/history.mjs trust --run <run-id>` when the run is recorded in `.audit/history.json`. A line the script cannot fill for an older run says "not measured by the version that ran the audit"; never work a number out by hand.
 - If the report has no Codebase Coverage section, add one that says coverage was not recorded by the version that ran the audit, with a single `COV-all` row marked Unverified. Do not reconstruct coverage from memory.
-- Compute the verdict from the result, and record in the Progress section that the report was upgraded, on what date, and how many items were marked Unverified because the old format never recorded them.
+- Compute the verdict from the result under the current rules (P0 and P1 decide it, and P2 tasks are the backlog), and record in the Progress section that the report was upgraded, on what date, and how many items were marked Unverified because the old format never recorded them.
 Say in one line that the report was upgraded. If the upgrade leaves items Unverified that matter, offer to re-run just the pass that covers them.
 
 ## Stale unfinished runs

@@ -17,19 +17,21 @@ Record the current stage in the report's Progress section (`Stage:`) and update 
 
 | Stage | What happens in it | It ends when | Then |
 |---|---|---|---|
-| 1. Audit | Phase 0, Passes 1 to 4, the challenge (`references/challenge.md`), `history.mjs record-run` and the carry-forward re-check of earlier findings (`references/history.md`), straight through, emitting a 1-line progress pulse after Phase 0, each pass, and the challenge. Read-only. | The challenge and history comparison are written | Stage 2, without asking |
+| 1. Audit | Phase 0, Passes 1 to 4, the challenge (`references/challenge.md`), `history.mjs record-run`, the carry-forward re-check of earlier findings and `history.mjs trust` (`references/history.md`), straight through, emitting a 1-line progress pulse after Phase 0, each pass, and the challenge. Read-only. | The challenge, the history comparison, the carried results and the trust lines are written | Stage 2, without asking |
 | 2. Report | The full report is shown in the conversation. | It has been shown | Stop: the closing question |
 | 3. Decisions | The decision step: the developer corrects, answers and accepts. Optional, and they may come back to it at any stop. | They have answered what they want to | Stop: the next-step question |
 | 4. Plan P0 and P1 | One plan covering every open P0 and P1 task, P0 first, written as a list of pull requests. Read-only. | The plan is approved | Stop: the next-step question |
-| 5. Fix P0 and P1 | The planned tasks, one at a time, in the plan's order. Each is delivered as its own pull request the moment it is proven (`references/delivery.md`), and the next one starts without waiting for the merge. | No P0 or P1 task is open | Stop: present the P0/P1 Milestone Report (`references/report-template.md`), then the next-step question |
-| 6. P2 re-check | Every open P2 task is checked again against the code as it now stands, and the ones that remain are sorted into groups. Read-only. | The groups are written | Stage 7, without asking (open the P2 plan with the P2 Re-check Delta) |
+| 5. Fix P0 and P1 | The planned tasks, one at a time, in the plan's order. Each is delivered as its own pull request the moment it is proven (`references/delivery.md`), and the next one starts without waiting for the merge. | No P0 or P1 task is open | Stop: present the P0/P1 Milestone Report (`references/report-template.md`), then the next-step question. The verdict is now "All P0 and P1 findings fixed", waiting for a confirming audit |
+| 6. P2 re-check | The backlog, entered only when the developer chooses it. Every open P2 task is checked again against the code as it now stands, and the ones that remain are sorted into groups. Read-only. | The groups are written | Stage 7, without asking (open the P2 plan with the P2 Re-check Delta) |
 | 7. Plan P2 | One plan listing every group as a pull request. Read-only. | The plan is approved | Stop: the next-step question |
 | 8. Fix P2 | The groups, one at a time, in the plan's order. Each group is delivered as one pull request the moment it is proven, and the next one starts without waiting for the merge. | No task is open | Stage 9 once every pull request is merged (if pull requests are still open, stop with the progress banner, list them, and ask whether to wait/check or stop) |
-| 9. Finished | Every finding is fixed, accepted or settled, and every pull request of the run is merged. | | Prune throwaway `scratch/` files and intermediate `evidence/after-*` raw dumps (keep the report, `plans/`, `external/`, and baseline `evidence/summary.*`), append `## 13. Run Closeout` to the report, present the Run Closeout Report with any qualifying Optional Section 5 Advisory Spotlight (`references/report-template.md`), then stop with the next-step question |
+| 9. Finished | Nothing is left in the queue, the backlog included: every finding is fixed, accepted or settled, and every pull request of the run is merged. | | Prune throwaway `scratch/` files and intermediate `evidence/after-*` raw dumps (keep the report, `plans/`, `external/`, and baseline `evidence/summary.*`), append `## 13. Run Closeout` to the report, present the Run Closeout Report with any qualifying Optional Section 5 Advisory Spotlight (`references/report-template.md`), then stop with the next-step question |
 
 Rules that hold across stages:
 - **P0 and P1 come first, P2 comes last.** P0 and P1 fixes change the code that P2 plans would be written against, so P2 waits. If the developer asks to plan or fix a P2 task while a P0 or P1 task is open, say this in one line and ask whether to go ahead anyway; it is their choice.
-- **A stage with nothing in it is skipped.** With no open P0 or P1 task, planning goes straight to stage 6. With no open task at all, the run goes from the report to stage 9 (or stops at "Standard met, with gaps", listing the gaps).
+- **The verdict is decided by P0 and P1; P2 is the backlog.** Stages 1 to 5 lead to the verdict. Stages 6 to 8 work off the P2 backlog and are the developer's choice: a run does not have to enter them, and a new audit may be started from the end of stage 5 onward. P2 tasks left open are not lost: the next audit carries each one forward and re-checks it by name (`references/history.md`).
+- **A stage with nothing in it is skipped.** When the audit finds no P0 or P1 task, stages 4 and 5 are skipped: the verdict is Standard met (or Standard met, with gaps, listing the gaps) straight from the report, and the closing question offers the backlog. With no open task at all, the run goes from the report to stage 9.
+- **The main path leads to the verdict first.** While a P0 or P1 task is open, the main path is planning and fixing it. Once they are all fixed, it is the confirming audit (`/codedetective new`), because only a fresh audit earns Standard met. Once an audit has earned the verdict, it is the backlog. If the developer chooses the backlog before confirming, the backlog is the main path until no approved group is waiting, and the confirming audit is offered after it.
 - **A task that appears later goes to the stage its priority belongs to.** An outside review, a reversed decision or a finding that came back (`came-back`) can add a task at any time. Findings flagged as `circle` by `history.mjs` are routed to stage 3 (Decisions Needed) rather than auto-queued, and settled circles (`set-status --status settled`) stay closed unless the code changes. If a P0 or P1 task appears during stages 6 to 8, finish the task in hand, say what appeared, and return to stage 4.
 - **Nothing is left behind.** A proven fix is delivered before anything else happens (`references/delivery.md`). Never start the next unit, and never offer the next stage, over a proven fix that is still sitting undelivered in the working tree.
 - **Stops inside stages 5 and 8 depend on what was asked.** `fix all` runs through every approved unit and stops only at a problem, at something that needs the developer, or when the stage is done. `fix <TASK-ID>` and `fix batch <name>` deliver their one unit and then stop. With `Delivery: ask`, every unit stops for review, as `references/delivery.md` describes.
@@ -48,7 +50,7 @@ Keep the developer oriented throughout the whole lifecycle so remediation never 
   - During **Stage 1 (Audit)**: emit a single non-blocking 1-line pulse after Phase 0, each Pass 1–4, and the Challenge (for example `[Stage 1/9 · Audit] Pass 2 ✓ (184 files examined, 1 P1, 3 P2 so far)`), without pausing or asking for input.
   - During **Stages 5 and 8 (`fix all` / `fix batch`)**: prefix each unit's 1–2 line completion update with the stage and running count (for example `[Stage 5/9 · Fix P0/P1 · 2/3 done]` or `[Stage 8/9 · Fix P2 · Group 2/4 done]`).
 - **Structured stage reports (`references/report-template.md`).**
-  - **Stage 5 end — P0/P1 Milestone Report:** Confirm all P0/P1 tasks are done, list P0/P1 PRs (open or merged), show baseline-to-current analyzer delta, and preview remaining P2 tasks (calling out any multi-run `still-open` items) plus open Decisions.
+  - **Stage 5 end: P0/P1 Milestone Report.** Confirm all P0/P1 tasks are done, give the verdict as it now stands ("All P0 and P1 findings fixed", waiting for a confirming audit), list P0/P1 PRs (open or merged), show baseline-to-current analyzer delta, name what still stands between the run and Standard met, and give the size of the P2 backlog (calling out any multi-run `still-open` items) plus open Decisions.
   - **Stage 6 → 7 transition — P2 Re-check Delta:** Open the P2 group plan with exact re-check counts (`still valid`, `changed`, `resolved by earlier work`, `no longer applies`) and flag any P2s carried `still-open` across multiple runs.
   - **Stage 9 — Run Closeout Report + Optional Section 5 Advisory Spotlight:** Append `## 13. Run Closeout` to the report file and present the Run Closeout Report (before-vs-after scorecard, merged PR ledger, remaining gaps between here and `Standard met`, and why `/codedetective new` confirms the standard). Include an **Optional Section 5 Advisory Spotlight** showing up to **3–5 unmuted advisories** that qualify via cross-run recurrence (`Seen ≥ 2×`) or concrete new leverage revealed by this run's fixes. **Zero minimum:** never pad a quota or invent items; if none qualify, state that cleanly. Spotlight items never auto-queue—the developer chooses in the Stage 9 question whether to confirm with `/codedetective new`, promote picked items into P2 (returning to Stage 7 to plan them) or mute intentional ones via `history.mjs set-advisory --status muted`, or stop.
 
@@ -65,12 +67,22 @@ Every question in this skill that offers choices is asked with the agent's quest
 
 ## The closing question (after the full report)
 
-If the verdict is Standard met, say so plainly and offer only to stop or to review the advisory notes.
+Say the verdict plainly, with the lines on how far to trust it, then ask one question with the question tool (see How to ask). The options depend on the verdict, in this order:
 
-Otherwise ask one question with the question tool (see How to ask), with the options in this order:
-1. **Plan the P0 and P1 fixes** (`/codedetective plan`), when any P0 or P1 task is open. Say how many there are and that planning changes no code. When none is open but P2 tasks are, offer **Re-check and group the P2 fixes** (`/codedetective plan P2`) here instead.
+**Fixes remaining** (a P0 or P1 task is open):
+1. **Plan the P0 and P1 fixes** (`/codedetective plan`). Say how many there are and that planning changes no code.
 2. **Go through the decisions**, when any question, Decision Needed or earlier decision is waiting. Say how many.
 3. **Stop here so I can read it.** Say that everything is saved and that `/codedetective resume` picks up at this point.
+
+**Standard met, with gaps** (no P0 or P1 task is open, and gaps remain):
+1. **Go through the decisions**, first because closing the gaps is what stands between this and Standard met. Say how many gaps there are and which of them an answer can close.
+2. **Work on the P2 backlog** (`/codedetective plan P2`), when any P2 task is open. Say how many, and that it re-checks and groups them and changes no code.
+3. **Stop here so I can read it.**
+
+**Standard met:**
+1. **Work on the P2 backlog** (`/codedetective plan P2`), when any P2 task is open. Say how many, and that the verdict does not depend on it.
+2. **Review the advisory notes**, when there are any.
+3. **Stop here.** With no backlog and no advisory notes, say that there is nothing to do and stop without a question.
 
 Say in one line that they can also reply with corrections. Choosing an option counts as invoking it. Anything else, including silence, means stop. Do not start planning or fixing before they choose, and never offer fixing here.
 
@@ -87,15 +99,16 @@ Then ask one question with the question tool (see How to ask), naming the comman
 | Open P0 or P1 tasks, none with an approved plan | **Plan the P0 and P1 fixes** (`/codedetective plan`), and **Plan and fix only the next task** (`/codedetective fix`) |
 | P0 or P1 tasks with an approved plan are waiting | **Fix them all, one pull request each** (`/codedetective fix all`), saying how many, and **Fix only the next task** (`/codedetective fix <TASK-ID>`), naming it |
 | A task was interrupted part-way through its fix | **Continue that task** (`/codedetective fix <TASK-ID>`), saying what had been done |
-| No P0 or P1 task is open, P2 tasks are open and not yet grouped | **Re-check and group the P2 fixes** (`/codedetective plan P2`) |
+| No P0 or P1 task is open, and a fix has merged or is waiting to merge since the audit | **Confirm with a new audit** (`/codedetective new`), saying that it is what earns the verdict, that it waits for this run's open pull requests first, and that open P2 tasks are carried into it |
+| No P0 or P1 task is open, P2 tasks are open and not yet grouped | **Work on the P2 backlog** (`/codedetective plan P2`), saying how many and that it re-checks and groups them |
 | The P2 groups are approved and groups are waiting | **Build every group, one pull request each** (`/codedetective fix all`), saying how many, and **Build only the next group** (`/codedetective fix batch <name>`), naming it |
 | A proven fix has not been delivered (only under `Delivery: ask`) | **Commit it, open a pull request and merge when its checks pass**, before any other option |
 | Questions, Decisions Needed or earlier decisions are waiting | **Go through the decisions** |
-| Stage 9 (the queue is empty and all run PRs are merged) | **Run a confirming audit (`/codedetective new`)** (if pull requests of this run are still open, list them first and ask whether to wait/check before declaring Stage 9) |
+| Stage 9 (the queue is empty and all run PRs are merged) | **Confirm with a new audit** (`/codedetective new`), when any fix has merged since the audited commit (if pull requests of this run are still open, list them first and ask whether to wait/check before declaring Stage 9) |
 | Stage 9, when Optional Section 5 Advisory Spotlight items qualify | **Promote or mute Section 5 spotlight items** (promote selected items to P2 and enter Stage 7 planning, or mute intentional ones via `history.mjs set-advisory`) |
 | Always | **Stop** (`/codedetective resume` picks up here) |
 
-Put the option that continues the main path first, "Go through the decisions" after it, and Stop last. Planning comes before fixing: never offer to build a task that has no approved plan. Before asking, run a delivery check point and say in one line which pull requests of this run are still open and how they will merge. With `Delivery: ask`, `fix all` is not offered. Choosing an option counts as invoking that command. Anything else, including silence, means stop.
+Put the option that continues the main path first (see "The main path leads to the verdict first" under Stages), "Go through the decisions" after it, and Stop last. When both the confirming audit and the backlog are offered, say in one line what the choice costs: a confirming audit now gives the verdict soonest; backlog fixes change code, so an audit run before them does not cover them. Planning comes before fixing: never offer to build a task that has no approved plan. Before asking, run a delivery check point and say in one line which pull requests of this run are still open and how they will merge. With `Delivery: ask`, `fix all` is not offered. Choosing an option counts as invoking that command. Anything else, including silence, means stop.
 
 ## P2 re-check and groups
 

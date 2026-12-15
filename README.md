@@ -111,7 +111,8 @@ For React projects, also enable `eslint-plugin-react-hooks` (recommended preset)
 6. Make your decisions: correct anything it got wrong, answer its open questions, and say which findings you accept as they are.
 7. Run `/codedetective plan` to plan the P0 and P1 fixes together. Nothing is planned or fixed before this point.
 8. Approve the plan, then run `/codedetective fix all`. Each fix is built, proven and sent out as its own pull request that merges when its checks pass, and the next one starts right away. Use `/codedetective fix` to build just one.
-9. When the P0 and P1 fixes are done, run `/codedetective plan P2`. It re-checks the P2 tasks against the changed code and plans them in small groups, one pull request per group.
+9. When the P0 and P1 fixes are done, run `/codedetective new`. A fresh audit that finds no P0 or P1 is what earns "Standard met".
+10. Work on the P2 backlog whenever you choose, with `/codedetective plan P2`. It re-checks the P2 tasks against the changed code and plans them in small groups, one pull request per group. The verdict never waits for it.
 
 You can stop at any point. `/codedetective resume` picks up where you left off.
 
@@ -178,7 +179,7 @@ Every audit is a separate run in its own dated folder under `.audit/runs/`, so a
 
 The audit ends by showing you the full report in the conversation, not a summary of it:
 
-- the verdict
+- the verdict, and how far to trust it
 - every P0, P1 and P2 task, each with what is wrong, where it is, and the evidence that proves it
 - what it suspects but could not prove, and what would settle each one
 - the decisions and questions waiting on you
@@ -187,11 +188,13 @@ The audit ends by showing you the full report in the conversation, not a summary
 
 The same report, with the full traces and tool output, is saved in `.audit/runs/<date>/code-health-report.md`.
 
-Then it stops. Nothing has been changed, and nothing is planned or fixed until you ask. If the verdict is Standard met, it says so and there is nothing to do. Otherwise it asks what you want next:
+Then it stops. Nothing has been changed, and nothing is planned or fixed until you ask. When P0 or P1 fixes are open, it asks what you want next:
 
 1. **Plan the P0 and P1 fixes.** These come before everything else, and planning changes no code.
 2. **Go through the decisions.** It walks you through its open questions and the choices that are yours to make.
 3. **Stop so you can read it.** Everything is saved, and `/codedetective resume` picks up here. Saying nothing also means stop.
+
+When none are open, the verdict is Standard met, or Standard met, with gaps. It then offers to close the gaps with you, to work on the P2 backlog, or to stop.
 
 Picking a choice is the same as typing the command, so you never need to remember the syntax.
 
@@ -214,7 +217,7 @@ Every observation gets one label:
 | Label | Meaning |
 |---|---|
 | **Confirmed** | Proven by analyzer output, a complete trace from input to the dangerous operation, a failing test, or a local measurement. Only these become tasks. |
-| **Probable** | Strongly suggested but not proven. Always comes with the exact next step that would confirm or dismiss it. The audit takes that step when it can; one that stays Probable holds the verdict at "Standard met, with gaps". |
+| **Probable** | Strongly suggested but not proven. Always comes with the exact next step that would confirm or dismiss it. The audit takes that step when it can; one that stays Probable and could be a P0 or P1 holds the verdict at "Standard met, with gaps". |
 | **Unverified** | A real concern the agent could not check because of tooling or environment limits. |
 | **Verified Safeguard** | An existing defense that works, so you know what not to break. |
 | **Not Applicable** | A checklist item your stack does not have. |
@@ -234,7 +237,11 @@ Tasks are prioritized by real consequence:
 
 ## The verdict: reaching the standard
 
-The goal is to fix the codebase until it meets a fixed standard, then stop. The checklists are a finite set of industry standards and best practices. They are about how the code is built, never about what you build, and a codebase can fully meet them. Each audit and fix round should leave fewer findings, until nothing is left that would add stability, security, correctness, performance or maintainability.
+The goal is to fix the codebase until it meets a fixed standard, then stop. The checklists are a finite set of industry standards and best practices. They are about how the code is built, never about what you build, and a codebase can fully meet them.
+
+**What "Standard met" means.** No known P0 or P1 problem, after a fresh audit and its challenge looked at the whole codebase and every finding from earlier audits was accounted for. P0 and P1 are what a team would stop a release for: security holes, data loss, races, measured bottlenecks. P2 findings are real and worth fixing, and they are kept as a **P2 backlog**: counted in every verdict, compared with the audit before, and worked off in groups when you choose. The backlog never holds the verdict back, and it is never left out of it.
+
+Why the line is drawn there: two audits of the same code rarely list the same P2 findings, so a verdict that waited for an empty P2 list was never reached, and told you nothing.
 
 Every rule names where it comes from, so you can check that it is a recognized standard and not the AI's taste:
 
@@ -251,11 +258,20 @@ Every report opens with a verdict:
 | Verdict | Meaning |
 |---|---|
 | **Audit in progress (Pass N of 4, Challenge, or Carry-forward)** | The audit hasn't finished, so no other verdict applies yet. |
-| **Standard met** | Every applicable checklist item passed or doesn't apply, nothing went unchecked, no decisions are waiting on you, and nothing is left to fix. |
-| **Standard met, with gaps** | Nothing left to fix, but some items couldn't be checked, are suspected but not proven, or a decision is waiting on you. It lists exactly what stands between this and Standard met. |
-| **Fixes remaining** | Fixes remain, counted by priority. It also tells you when no P0 or P1 tasks remain, which is the first milestone. |
+| **Standard met** | A fresh audit and its challenge found no P0 or P1, nothing went unchecked, no decisions are waiting on you, and every earlier finding was accounted for. The line gives the size of the P2 backlog. |
+| **Standard met, with gaps** | No P0 or P1 is open, but some items couldn't be checked, a P0 or P1 is suspected but not proven, or a decision is waiting on you. It lists exactly what stands between this and Standard met. |
+| **Fixes remaining** | P0 or P1 fixes remain, counted by priority, with the P2 backlog beside them. |
 
-The verdict carries its evidence, for example: *"Standard met: 38 of 48 gated items passed, 7 not applicable, 2 confirmed by developer (SEC-15, ARCH-06), 1 accepted (SEC-16), at commit abc123 on 2026-11-06."* A Checklist Coverage table at the end of the report shows the outcome of every item, so you can check the claim.
+The verdict carries its evidence, for example: *"Standard met: no P0 or P1 after a fresh audit and its challenge; 31 of 48 gated items passed, 7 with P2 backlog only, 7 not applicable, 2 confirmed by developer (SEC-15, ARCH-06), 1 accepted (SEC-16); P2 backlog 12 open (19 at the last audit); at commit abc123 on 2026-11-06."* A Checklist Coverage table at the end of the report shows the outcome of every item, so you can check the claim.
+
+**How far to trust it.** One audit does not see everything, so a verdict on its own could be a comfortable illusion. Under every verdict the report prints four lines, worked out by `scripts/history.mjs` and never by the agent:
+
+- **Two looks.** What the first look found, what the challenge found, how many of the same problems both found, and how many the first look had missed.
+- **Found again.** The repeat rate: of the known problems still in the code, how many this audit found by itself. Expect it to have missed about the same share of the problems nobody has reported yet.
+- **Still unfound.** An estimate of how many more problems neither look found, from how much the two looks overlapped. If two independent looks find mostly the same problems, little is left; if they find mostly different ones, much is. It is a rough figure that tends to run low, and the line says so.
+- **P2 backlog.** How many P2 findings this audit recorded, against the audits before it.
+
+A line reads like this: *"Found again: this run found 34 of 41 known open problems by itself (repeat rate 83%)."* A poor number is printed as it is. Standard met with a low repeat rate is still Standard met, and the lines beside it tell you how much that is worth.
 
 Two outcomes exist so the finish line is always reachable:
 
@@ -272,10 +288,10 @@ Two outcomes exist so the finish line is always reachable:
 
 The same goes for the skill's own past conclusions: a finding it once ruled a false positive is re-checked against the current code before it's set aside again.
 
-- **Everything that fails the standard gets fixed.** Low-impact findings are fixed at low priority, not skipped.
+- **Everything that fails the standard is queued.** P0 and P1 fixes decide the verdict. Low-impact findings go to the P2 backlog, where they are counted and carried from audit to audit until they are fixed or you accept them. None is dropped.
 - **Opinions never block the verdict.** Pass 4's judgment calls (design fit, naming, simplicity) are advisory only, so "could be written differently" never keeps you from the finish line.
 - **A pass has to show its work.** Every passed item says what was examined and what it showed ("all 14 route files read; every handler checks the owner before the query"), so you, or a reviewer trying to break it, can check the claim. An item the audit cannot say that for is reported as not checked, never as passed.
-- **Only an audit can confirm it.** When you fix the last task, the verdict says all findings are fixed and offers `/codedetective new` to confirm, because the fixes changed code the audit never saw.
+- **Only an audit can confirm it.** When you fix the last P0 or P1, the verdict says all P0 and P1 findings are fixed and offers `/codedetective new` to confirm, because the fixes changed code the audit never saw.
 - **The verdict has a date.** It applies to the audited commit. New code, a newly published vulnerability in a package you use, or a new edition of a standard can change it, which is what the next audit is for.
 - **It is not a proof of zero bugs.** No tool or reviewer can prove that. It shows every item in the standard was checked and passed.
 
@@ -286,16 +302,16 @@ The order is fixed, so what happens next never depends on how the agent decides 
 | Stage | What happens | Where it stops |
 |---|---|---|
 | 1. Audit | All four passes, then the challenge, straight through with a 1-line progress pulse after each | Only for a question it cannot continue without |
-| 2. Report | The full report | Asks: plan the P0 and P1 fixes, go through the decisions, or stop |
+| 2. Report | The full report, with the verdict and how far to trust it | Asks: plan the P0 and P1 fixes, go through the decisions, or stop. With no P0 or P1 it offers the P2 backlog instead |
 | 3. Decisions | You correct, answer and accept | When you are done |
 | 4. Plan P0 and P1 | One plan for every P0 and P1 fix, listed as pull requests | For your approval |
-| 5. Fix P0 and P1 | One fix at a time, each sent out as its own pull request | Only at a problem, then once with a P0/P1 Milestone Report when all are done |
-| 6. P2 re-check | Every P2 task is checked again against the changed code, with a Re-check Delta and groups | Goes straight on to Stage 7 |
+| 5. Fix P0 and P1 | One fix at a time, each sent out as its own pull request | Only at a problem, then once with a P0/P1 Milestone Report when all are done. It offers a confirming audit (`/codedetective new`) or the P2 backlog |
+| 6. P2 re-check | The backlog, only when you choose it. Every P2 task is checked again against the changed code, with a Re-check Delta and groups | Goes straight on to Stage 7 |
 | 7. Plan P2 | One plan listing every group as a pull request | For your approval |
 | 8. Fix P2 | One group at a time, each sent out as one pull request | Only at a problem, then waits for PRs to merge before Stage 9 |
-| 9. Finished | Run Closeout Report (scorecard, merged PR ledger, remaining gaps, and optional Section 5 Advisory Spotlight) | Offers a confirming audit (`/codedetective new`), acting on spotlight advisories, or stopping |
+| 9. Finished | Nothing is left in the queue, the backlog included. Run Closeout Report (scorecard, merged PR ledger, remaining gaps, and optional Section 5 Advisory Spotlight) | Offers a confirming audit (`/codedetective new`), acting on spotlight advisories, or stopping |
 
-P0 and P1 always come first. P2 waits until they are done, because those fixes change the code the P2 work would be planned against. Some P2 tasks turn out to be already resolved by then; the re-check closes them with the evidence.
+P0 and P1 always come first, and they decide the verdict. Stages 6 to 8 are the P2 backlog: yours to start when you choose, and never needed for Standard met. P2 waits until P0 and P1 are done, because those fixes change the code the P2 work would be planned against. Some P2 tasks turn out to be already resolved by then; the re-check closes them with the evidence. P2 tasks you leave open are not lost: the next audit carries each one forward and re-checks it by name.
 
 A P2 group is one kind of change in one area of the code, at most about ten tasks, with tasks that touch the same files kept together. A group is a pull request. A task that upgrades a package, or needs something from you such as a key, gets a pull request of its own so it cannot hold up the others. The plan tells you how many pull requests it will open and lists them.
 
@@ -350,9 +366,9 @@ It never adds a dependency without your approval.
 **It always tells you what comes next.** Every stop ends by saying how many tasks are still open at each priority and asking what you want to do, in a box of choices you can click where your agent has one, with the command beside each choice so you can pick it now or type it later:
 
 - If a planned fix is waiting, it offers to build it.
-- If a priority level is finished, it says so ("All P0 and P1 tasks are done") and offers the next stage. Planning always comes before fixing.
+- When the P0 and P1 fixes are finished, it says so and offers a new audit to confirm the standard is met, or the P2 backlog. Planning always comes before fixing.
 - It always offers to stop, and `/codedetective resume` picks up at the same point later.
-- If nothing is left, it offers a new audit to confirm the standard is met.
+- If nothing is left, the backlog included, it closes the run out with a scorecard.
 
 If you have switched delivery to "ask", it offers to commit, open a pull request and merge after each fix, and does exactly what you ask. Either way it tells you what happened, records it against the fix, and comes back with the same question. It never goes quiet while fixes are still open.
 

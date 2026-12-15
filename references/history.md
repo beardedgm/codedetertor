@@ -7,6 +7,7 @@
 - A finding's identity
 - After the challenge: recording a run
 - Carrying findings forward
+- How far to trust the run
 - Findings added after the run was recorded
 - Advisory note recurrence and muting
 - Planning: checking history before changing code
@@ -34,9 +35,13 @@ At the end of Stage 1 (once the challenge is written and every confirmed finding
 
 ```json
 [
-  { "id": "QUAL-02", "file": "src/a.js", "symbol": "helper", "task": "P2-07" }
+  { "id": "QUAL-02", "file": "src/a.js", "symbol": "helper", "task": "P2-07" },
+  { "id": "SEC-03", "file": "src/routes/invoices.js", "symbol": "getInvoice", "task": "P0-01", "challenge": "only" },
+  { "id": "SEC-18", "file": "src/store.js", "symbol": "putState", "task": "P1-02", "challenge": "also" }
 ]
 ```
+
+`challenge` says what the second look did with the finding: `"only"` when the challenge found it and the first look had missed it, `"also"` when both found it (the claim's result was "Already in the report"). Leave it out for a finding the challenge did not report. The priority is read from the task ID (`P0-`, `P1-`, `P2-`); give `"priority"` only when the task ID does not start that way.
 
 Then run (adding `--advisories` when Section 5 has advisory notes):
 
@@ -91,6 +96,33 @@ node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" resolve-carried --run <run-id> --
 It checks the whole list first and records nothing if any item is wrong; correct it and run again. It can be run in batches, and repeating a result changes nothing.
 
 **The repeat rate.** The output's `repeat` says how many known, still-present problems this run found by itself (`foundAgainByThisRun`), how many it missed and only found by being pointed at them (`missedButStillThere`), and the rate between them. Report it as it is, in Section 6 and in the Progress section: "This run found 6 of 60 known open problems by itself (repeat rate 10%)". A low rate is not a failure to hide. It tells the developer how much of what is in the code one audit sees, and so how far a clean result can be trusted.
+
+## How far to trust the run
+
+One audit does not see everything in the code, so a verdict needs to say how much weight it can bear. When every carried finding has a result, run:
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" trust --run <run-id>
+```
+
+Add `--second-look self` after a self-challenge. It reads `.audit/history.json`, writes nothing, and prints four sentences under `lines`. Copy them, as printed, under the verdict line of the report ("How far to trust it" in `references/report-template.md`), and show them with the verdict whenever it is shown. Never work one of these numbers out by hand, and never round, reword or leave out a poor one.
+
+| Line | What it says | Where it comes from |
+|---|---|---|
+| Two looks | How many problems the first look found, how many the challenge found, how many both found, and how many the first look had missed. P0 and P1 are given separately. | The `challenge` marks on this run's findings. Pass 4 quality items (`QUAL-`) stay out, because the challenge does not look for them. Carried findings and findings added later are not counted as the first look. |
+| Found again | The repeat rate: of the known problems still in the code, the share this run found by itself. | The carry-forward results. |
+| Still unfound | An estimate of how many more problems of the same kind neither look found, with a likely range, and the share of the estimated total that was found. | The overlap between the two looks (below). |
+| P2 backlog | How many P2 findings this audit recorded, against the audits before it. | The task IDs recorded with each run. |
+
+**The estimate.** If two independent looks at the same code find many of the same problems, little is left; if they find mostly different ones, much is. With `n1` problems found by the first look, `n2` by the challenge and `m` by both, the estimated total is `(n1 + 1)(n2 + 1) / (m + 1) - 1` (the two-sample capture-recapture estimate in Chapman's form), and what is still unfound is that total less the problems found. It is a rough measure, and the report must not present it as more:
+- It tends to run low. Easy problems are found by both looks and hard ones by neither, which makes the overlap look better than it is. A study of this method on software inspections found that with few reviewers it can underestimate substantially ("A comprehensive evaluation of capture-recapture models for estimating software defect content", IEEE Transactions on Software Engineering 26(6), 2000).
+- With fewer than 7 problems found by both looks the script marks it `weak` and the line says to treat it as a rough guide. That cutoff is the script's own.
+- With nothing found by both looks, or nothing found by one of them, there is no estimate, and the line says why.
+- After a self-challenge the two looks were not independent, so the real number is higher, and the line says so.
+
+**Reading the lines.** The repeat rate is the plainest of them: expect this run to have missed about the same share of the problems nobody has reported yet as it missed of the known ones. A run that reaches Standard met with a low repeat rate or a large estimate has still reached it, and the lines beside the verdict say how much that is worth. If `warnings` says no finding carries a `challenge` mark although the challenge confirmed problems, add the marks with `add-finding` (it changes nothing else on a finding that is already recorded) and run `trust` again. For a run recorded by an older version, take the marks from its Challenge section the same way; if they cannot be recovered, write "not measured by the version that ran the audit" for the Two looks and Still unfound lines instead of the zeros the script prints.
+
+**The P2 backlog in the verdict line.** The verdict line gives the number of P2 tasks open now, counted from the queue, and the number at the last audit from the `P2 backlog` line. Runs recorded before task IDs were tied to findings have no priorities, and the line says there is nothing to compare with yet.
 
 ## Findings added after the run was recorded
 

@@ -575,7 +575,6 @@ check('history: lookup includes advisories and loads older history.json without 
   assert(look.findings.length === 1 && Array.isArray(look.advisories) && look.advisories.length === 1 && look.advisories[0].seenCount === 1, `lookup missing advisory: ${JSON.stringify(look)}`);
 });
 
-fs.rmSync(tmp, { recursive: true, force: true });
 // ---- history: a finding's identity (real names from the code, and the task that ties a fix to it) ----
 // These call record-run the way the skill does, without --lenient.
 function jsonFile(repo, tag, value) {
@@ -742,6 +741,98 @@ check('carry: a bad result list records nothing', () => {
   assert(moved.code === 0 && moved.json.results[0].at === 'src/store.js#saves.flush' && statusAt(repo, 'src/store.js#saves.flush') === 'open', `a moved finding was not followed: ${moved.out}`);
 });
 
+// ---- history: how far to trust a run (the two looks, what is probably unfound, the P2 backlog) ----
+const trustOf = (repo, id, extra = []) => hist(repo, ['trust', '--run', id, ...extra]);
+const many = (prefix, count, extra = {}) => Array.from({ length: count }, (_, i) => ({ id: `${prefix}-${String(i + 1).padStart(2, '0')}`, file: 'src/store.js', symbol: 'putState', task: `P2-${prefix}${i + 1}`, ...extra }));
+
+check('trust: the two looks are counted from the challenge marks, and quality-tool findings stay out of the comparison', () => {
+  const repo = identityRepo('trust-looks');
+  const findings = [
+    ...many('SEC', 5), // the first look only
+    { id: 'ARCH-01', file: 'src/store.js', symbol: 'putState', task: 'P2-A1' },
+    { id: 'ARCH-02', file: 'src/store.js', symbol: 'putState', task: 'P1-01', challenge: 'also' },
+    { id: 'ARCH-03', file: 'src/store.js', symbol: 'putState', task: 'P2-A3', challenge: 'also' },
+    { id: 'ARCH-04', file: 'src/store.js', symbol: 'putState', task: 'P2-A4', challenge: 'also' },
+    { id: 'PERF-01', file: 'src/store.js', symbol: 'putState', task: 'P0-01', challenge: 'only' },
+    { id: 'PERF-02', file: 'src/store.js', symbol: 'putState', task: 'P2-B2', challenge: 'only' },
+    { id: 'PERF-03', file: 'src/store.js', symbol: 'putState', task: 'P2-B3', challenge: 'only' },
+    ...many('QUAL', 2), // found by tools in Pass 4: not something the challenge looks for
+  ];
+  const rec = strictRun(repo, 'r1', findings);
+  assert(rec.code === 0, `the run was refused: ${rec.out}`);
+  const t = trustOf(repo, 'r1').json;
+  const c = t.looks.comparable;
+  assert(c.first === 9 && c.second === 6 && c.both === 3 && c.missedByFirst === 3, `the two looks were counted wrongly: ${JSON.stringify(c)}`);
+  assert(t.looks.p0p1.first === 1 && t.looks.p0p1.second === 2 && t.looks.p0p1.both === 1, `P0 and P1 were counted wrongly: ${JSON.stringify(t.looks.p0p1)}`);
+  // Chapman: (9 + 1)(6 + 1) / (3 + 1) - 1 = 16.5 in all, 12 found.
+  assert(t.unfound.total === 16.5 && t.unfound.found === 12 && t.unfound.unfound === 5 && t.unfound.low === 0 && t.unfound.high === 12, `the estimate is wrong: ${JSON.stringify(t.unfound)}`);
+  assert(t.unfound.basis === 'weak' && t.unfound.foundShare === 0.73, `basis or share is wrong: ${JSON.stringify(t.unfound)}`);
+  assert(t.backlog.byPriority.P0 === 1 && t.backlog.byPriority.P1 === 1 && t.backlog.byPriority.P2 === 12, `priorities were not read from the task IDs: ${JSON.stringify(t.backlog)}`);
+  assert(t.lines.length === 4 && t.lines[0].includes('found 9 problems') && t.lines[0].includes('3 that it had missed') && t.lines[2].includes('about 5 more') && t.lines[2].includes('rough guide'), `the sentences are wrong: ${JSON.stringify(t.lines)}`);
+  assert(![0x2014, 0x2013].some((code) => t.lines.join(' ').includes(String.fromCharCode(code))), 'a sentence contains a long dash');
+  const self = trustOf(repo, 'r1', ['--second-look', 'self']).json;
+  assert(self.lines[2].includes('same agent'), 'a self-challenge was not called out in the estimate');
+});
+
+check('trust: with nothing in common, or nothing from the second look, there is no estimate', () => {
+  const repo = identityRepo('trust-none');
+  strictRun(repo, 'r1', [...many('SEC', 4), { id: 'PERF-01', file: 'src/store.js', symbol: 'putState', task: 'P2-B1', challenge: 'only' }]);
+  const apart = trustOf(repo, 'r1').json;
+  assert(apart.unfound.basis === 'none' && apart.unfound.why.includes('in common') && apart.lines[2].includes('no estimate') && apart.lines[2].includes('probably large'), `no overlap still gave an estimate: ${JSON.stringify(apart.unfound)}`);
+  const repo2 = identityRepo('trust-none2');
+  strictRun(repo2, 'r1', many('SEC', 4));
+  const silent = trustOf(repo2, 'r1').json;
+  assert(silent.unfound.basis === 'none' && silent.unfound.unfound === undefined && silent.warnings.some((w) => w.includes('"challenge" mark')), `an unmarked run gave an estimate or no warning: ${JSON.stringify(silent)}`);
+  // A mark left off can be added afterwards.
+  const fixed = addFindings(repo2, 'r1', 'marks', [{ id: 'SEC-01', file: 'src/store.js', symbol: 'putState', task: 'P2-SEC1', challenge: 'also' }]);
+  assert(fixed.code === 0 && fixed.json.added === 0, `adding a mark changed the count of findings: ${fixed.out}`);
+  const after = trustOf(repo2, 'r1').json;
+  assert(after.looks.comparable.both === 1 && after.looks.comparable.first === 4 && !after.warnings, `the added mark was not used: ${JSON.stringify(after.looks)}`);
+  const clean = identityRepo('trust-clean');
+  strictRun(clean, 'r1', []);
+  const none = trustOf(clean, 'r1').json;
+  assert(none.unfound.why === 'neither look found a problem' && none.lines[0].includes('Neither look found a P0 or P1') && none.lines[1].includes('nothing to measure'), `an empty run read wrongly: ${JSON.stringify(none.lines)}`);
+});
+
+check('trust: seven or more in common is a fair basis, and full overlap leaves nothing estimated', () => {
+  const repo = identityRepo('trust-fair');
+  strictRun(repo, 'r1', [...many('SEC', 8, { challenge: 'also' }), ...many('ARCH', 2), ...many('PERF', 2, { challenge: 'only' })]);
+  const t = trustOf(repo, 'r1').json;
+  // (10 + 1)(10 + 1) / (8 + 1) - 1 = 12.4 in all, 12 found.
+  assert(t.unfound.basis === 'fair' && t.unfound.total === 12.4 && t.unfound.unfound === 0 && t.unfound.high === 2 && !t.lines[2].includes('rough guide'), `the fair estimate is wrong: ${JSON.stringify(t.unfound)}`);
+});
+
+check('trust: the P2 backlog is compared with earlier audits; carried and added findings are not the first look', () => {
+  const repo = identityRepo('trust-backlog');
+  strictRun(repo, 'r1', [{ ...A, task: 'P2-01' }, { ...B, task: 'P2-02' }, { ...C, task: 'P2-03' }, { id: 'SEC-01', file: 'src/store.js', symbol: 'saves.flush', task: 'P1-01' }]);
+  assert(trustOf(repo, 'r1').json.lines[3].includes('3 P2 findings') && trustOf(repo, 'r1').json.lines[3].includes('no earlier audit'), 'the first run compared itself with something');
+  strictRun(repo, 'r2', [{ ...A, task: 'P2-01', challenge: 'also' }]);
+  const open = trustOf(repo, 'r2').json;
+  assert(open.complete === false && open.lines[1].includes('not final'), `an unfinished carry-forward was reported as final: ${JSON.stringify(open.lines)}`);
+  resolve(repo, 'r2', 'res', [
+    { ...B, result: 'still-there', task: 'P2-02' },
+    { ...C, result: 'closed', note: 'the test file was replaced by a new suite' },
+    { id: 'SEC-01', file: 'src/store.js', symbol: 'saves.flush', result: 'fixed', note: 'flush now awaits the write' },
+  ]);
+  addFindings(repo, 'r2', 'review', [{ id: 'PERF-04', file: 'src/store.js', symbol: 'takeStored', task: 'P2-03', source: 'review' }]);
+  const t = trustOf(repo, 'r2').json;
+  assert(t.complete && t.looks.comparable.first === 1 && t.looks.comparable.second === 1, `carried or added findings were counted as the first look: ${JSON.stringify(t.looks)}`);
+  assert(t.backlog.byPriority.P2 === 3 && t.backlog.earlier[0].p2 === 3 && t.lines[3].includes('the same as the audit before (r1)'), `the backlog comparison is wrong: ${JSON.stringify(t.backlog)} ${t.lines[3]}`);
+  assert(t.lines[1].includes('found 1 of 2 known open problems') && t.lines[1].includes('repeat rate 50%'), `the repeat rate sentence is wrong: ${t.lines[1]}`);
+  const before = fs.readFileSync(path.join(repo, '.audit', 'history.json'), 'utf8');
+  trustOf(repo, 'r2');
+  assert(fs.readFileSync(path.join(repo, '.audit', 'history.json'), 'utf8') === before, 'trust changed the history file');
+});
+
+check('trust: a wrong challenge mark or priority is refused when a run is recorded', () => {
+  const repo = identityRepo('trust-bad');
+  const bad = strictRun(repo, 'r1', [{ ...A, task: 'P2-01', challenge: 'yes' }, { ...B, task: 'P2-02', priority: 'high' }]);
+  assert(bad.code === 2 && bad.out.includes('"challenge" must be') && bad.out.includes('"priority" must be') && !fs.existsSync(path.join(repo, '.audit', 'history.json')), `bad marks were accepted: ${bad.out}`);
+  const unknown = trustOf(repo, 'r9');
+  assert(unknown.code === 2 && unknown.out.includes('not recorded yet'), `trust ran on a run that was never recorded: ${unknown.out}`);
+});
+
+fs.rmSync(tmp, { recursive: true, force: true });
 const failed = results.filter(([, status]) => status.startsWith('FAILED'));
 for (const [name, status] of results) process.stdout.write(`${status === 'ok' ? 'ok     ' : status === 'skipped' ? 'skipped' : 'FAILED '} ${name}${status.startsWith('FAILED') ? `\n        ${status.slice(8)}` : ''}\n`);
 process.stdout.write(`\n${results.length - failed.length} of ${results.length} checks passed${results.some(([, s]) => s === 'skipped') ? ' (skipped checks need a tool that is not installed here)' : ''}.\n`);

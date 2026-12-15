@@ -127,7 +127,13 @@ Write `code-health-report.md` in the current run's folder (`.audit/runs/<run-id>
 ```markdown
 # <Project Name>: Code Health & Self-Remediation Plan
 
-**Verdict:** <Audit in progress (Pass N of 4, Challenge, or Carry-forward) | Standard met | Standard met, with gaps | Fixes remaining>: <one line with the evidence, e.g. "38 of 48 gated items passed, 7 not applicable, 2 confirmed by developer (SEC-15, ARCH-06), 1 accepted and reconfirmed today (SEC-16), at commit abc123 on 2026-11-06", or open task counts by priority, or "All findings fixed through commit def456; run /codedetective new to confirm the standard is met">
+**Verdict:** <Audit in progress (Pass N of 4, Challenge, or Carry-forward) | Standard met | Standard met, with gaps | Fixes remaining>: <one line with the evidence and always the P2 backlog, e.g. "no P0 or P1 after a fresh audit and its challenge; 31 of 48 gated items passed, 7 with P2 backlog only, 7 not applicable, 2 confirmed by developer (SEC-15, ARCH-06), 1 accepted and reconfirmed today (SEC-16); P2 backlog 12 open (19 at the last audit); at commit abc123 on 2026-11-06", or open task counts by priority, or "All P0 and P1 findings fixed through commit def456; P2 backlog 12 open; run /codedetective new to confirm the standard is met">
+
+**How far to trust it** (the four lines printed by `history.mjs trust` once the audit is complete, copied as printed; see `references/history.md`):
+- Two looks: <what the first look and the challenge each found, and how much they overlapped>
+- Found again: <the repeat rate>
+- Still unfound: <the estimate, or why there is none>
+- P2 backlog: <P2 findings in this audit, against earlier audits>
 
 ## 0. Progress
 - Run: <run-id>, started <date and time> against commit <short hash>
@@ -166,10 +172,11 @@ Existing defenses confirmed working, with file locations and the checklist ID ea
 For each:
 - **Checklist ID, Topic & File Location:**
 - **Tier:** Probable | Unverified
+- **Would be:** for a Probable item, the priority it would have if confirmed (P0, P1 or P2).
 - **Observed Indicator:** why it was flagged.
 - **Next Step:** the specific command, trace or environment that would confirm or dismiss it.
 
-Both tiers count against the verdict: the checklist item is recorded as Probable or Unverified in Checklist Coverage, and the best verdict is Standard met, with gaps, until the item is settled.
+Both tiers are recorded as Probable or Unverified in Checklist Coverage. An Unverified item, and a Probable item that could be P0 or P1, count against the verdict: the best it can be is Standard met, with gaps, until the item is settled. A Probable item that could be P2 at most is listed with the P2 backlog as suspected and does not hold the verdict.
 
 ## 4. Decisions Needed
 **New decisions.** Questions only the developer can answer: a business choice the right fix depends on, a blocked task, or a fact the code cannot show. For each: the checklist ID, what was found, the choice or fact needed, and the options with their trade-offs. Once answered, record the outcome here and in Checklist Coverage: a task, Accepted (and an entry in `.audit/accepted.md`), Confirmed by developer, or a Finding if the developer says something is missing.
@@ -210,7 +217,7 @@ Only when there is a previous run. After the challenge finishes, run `scripts/hi
 Up to five highest-impact Confirmed risks. If fewer than five meet the bar, list only those.
 
 ## 8. Ordered Remediation Queue
-Tasks in the schema below.
+Tasks in the schema below: P0, then P1, then the P2 backlog. P0 and P1 decide the verdict; the P2 backlog is counted in it and never holds it back.
 
 ## 9. Checklist Coverage
 One line per gated item (every checklist item except `QUAL-11` to `QUAL-16`, plus loaded stack items, `GAP` rows and `COV` rows), plus any `PROJ-NN` findings, so the verdict can be checked. The rows below are format examples only:
@@ -220,13 +227,14 @@ One line per gated item (every checklist item except `QUAL-11` to `QUAL-16`, plu
 | SEC-01 | Passed | Verified Safeguard. Read server/auth.js and all 3 `res.cookie` calls in the server: the session cookie is set HttpOnly, Secure, SameSite=Lax in each |
 | SEC-20 | Not Applicable | No LLM features |
 | SEC-03 | Finding | P0-01 |
+| QUAL-06 | Backlog | P2-04, P2-05 |
 | SEC-15 | Confirmed by developer | Developer, 2026-11-06: "Sentry alerts page me on auth error spikes" |
 | SEC-16 | Accepted, reconfirmed 2026-11-06 | No signup rate limit: invite-only beta; premise checked, signup still requires an invite code |
 | MONGO-02 | Passed | Read all 14 files in server/routes: every query filter is built from picked fields, and none passes `req.body` or `req.query` through |
 | QUAL-04 | Passed | Circular import check ran (status `ran`): 0 cycles, in the evidence folder |
 | GAP-Supabase | Unverified | No stack reference; checked against the general checklists only |
 
-Rows cover every gated checklist item, every non-advisory item of each loaded stack reference, one `GAP-<technology>` row per detected technology with no stack reference, one `COV-<area>` row per area or file left unexamined (section 10), and a `CHALLENGE-<area>` row for any area the challenge did not cover (section 12). Outcomes: Passed (a Verified Safeguard or nothing found by a check the row describes), Not Applicable, Confirmed by developer (with what they said and the date), Accepted (with the reason), Finding (with task or section reference), Probable (with the next step that would settle it), Unverified (with the blocker), Decision Needed. The verdict counts come from this table.
+Rows cover every gated checklist item, every non-advisory item of each loaded stack reference, one `GAP-<technology>` row per detected technology with no stack reference, one `COV-<area>` row per area or file left unexamined (section 10), and a `CHALLENGE-<area>` row for any area the challenge did not cover (section 12). Outcomes: Passed (a Verified Safeguard or nothing found by a check the row describes), Not Applicable, Confirmed by developer (with what they said and the date), Accepted (with the reason), Backlog (only P2 tasks are open against the item, with their IDs), Finding (an open P0 or P1 task, with task or section reference), Probable (with the next step that would settle it and the priority it would have), Unverified (with the blocker), Decision Needed. An item with both a P2 task and a P0 or P1 task is a Finding. The verdict counts come from this table.
 
 A Passed row is a claim someone may try to break, so it carries its proof of pass: what was examined (the files or areas read, or the tool and its result) and the fact that makes the item pass. A row that says only "checked" or "nothing found" is not a pass; record it as Unverified with the reason.
 
@@ -286,9 +294,9 @@ Written when the run reaches Stage 9 (Finished), once every queued fix is resolv
 
 When the audit is complete, show this in the conversation, in this order. It is the whole picture the developer decides from, so list every queued task and never cut it down to highlights. Keep each row short; the full traces and tool excerpts stay in the report file.
 
-1. **Verdict:** the verdict line.
-2. **At a glance:** task counts by priority (P0, P1, P2), what the challenge did (areas challenged, claims returned, and how many proven problems the first look had missed), how many items are Probable or Unverified, how many decisions are waiting on the developer, how many advisory notes there are (naming how many recurred if `advisoryCounts.recurring > 0`, e.g. "12 advisory notes, 3 recurring"), and what was examined: the four passes, the stack references loaded, and how many source files were read out of the inventory (for example "412 of 412 files").
-3. **P0 Critical**, then **P1 High**, then **P2 Hygiene:** one table for each, with every task in queue order. A priority with no tasks says "None".
+1. **Verdict:** the verdict line, then **How far to trust it**: the four lines from `history.mjs trust`, as printed, each on its own line. Never drop one, and never reword a poor number into a better-sounding one.
+2. **At a glance:** task counts by priority (P0, P1, and the P2 backlog), what the challenge did (areas challenged, claims returned, and how many proven problems the first look had missed), how many items are Probable or Unverified, how many decisions are waiting on the developer, how many advisory notes there are (naming how many recurred if `advisoryCounts.recurring > 0`, e.g. "12 advisory notes, 3 recurring"), and what was examined: the four passes, the stack references loaded, and how many source files were read out of the inventory (for example "412 of 412 files").
+3. **P0 Critical**, then **P1 High**, then **P2 backlog:** one table for each, with every task in queue order. A priority with no tasks says "None". Above the P2 table, say in one line that these are real and worth fixing but do not hold the verdict.
 
    | Task | What is wrong | Where | Evidence |
    |---|---|---|---|
@@ -321,9 +329,11 @@ Shown once every P0 and P1 task is resolved or accepted (or skipped straight to 
 
 1. **Stage Progress Banner** (`Stage 5 of 9 · P0/P1 Complete`).
 2. **P0/P1 Milestone:** plain confirmation ("All `<n>` P0 and `<m>` P1 findings from run `<run-id>` are fixed and proved"), with a compact PR table (`Task | PR | Status (merged / open + checks) | Commit`).
-3. **Baseline-to-current analyzer delta:** key tool counts from `evidence/summary.*` vs. latest `evidence/after-*` run.
-4. **Remaining P2 queue:** count of open P2 tasks ready for Stage 6 re-check, explicitly flagging any multi-run `still-open` P2s from Section 6.
-5. **Open Decisions (if any):** items still waiting in Section 4, followed by the next-step question (`Re-check and group P2s` via `/codedetective plan P2`, `Decisions`, or `Stop`).
+3. **The verdict now:** "All P0 and P1 findings fixed through commit `<short hash>`; P2 backlog `<n>` open; run `/codedetective new` to confirm the standard is met", with one sentence on why only a fresh audit earns Standard met: the fixes changed code the audit never saw.
+4. **What still stands between this run and Standard met:** any Unverified tools, Probable items that could be P0 or P1, open Decisions, or self-challenge limits; or "Nothing but the confirming audit."
+5. **Baseline-to-current analyzer delta:** key tool counts from `evidence/summary.*` vs. latest `evidence/after-*` run.
+6. **P2 backlog:** count of open P2 tasks, explicitly flagging any multi-run `still-open` P2s from Section 6, and one line saying they do not hold the verdict and are carried into the next audit if left.
+7. **Open Decisions (if any):** items still waiting in Section 4, followed by the next-step question (`Confirm with a new audit` via `/codedetective new`, `Work on the P2 backlog` via `/codedetective plan P2`, `Decisions`, or `Stop`).
 
 ### Stage 6 → 7: P2 Re-check Delta
 Placed right above the P2 group PR table when presenting `plans/p2-groups.md`:
@@ -352,7 +362,7 @@ Shown once every queued finding is resolved or accepted and all run pull request
    |---|---|---|---|---|
    | `<QUAL-NN>` | `<file :: symbol>` | `<3× since 2026-11-18>` | `<Recurring across 3 audits / adjacent file refactored in PR #N>` | `<~15 lines>` |
 
-7. **Report path & next-step choices:** path to `code-health-report.md`, then the Stage 9 question (`Run confirming audit` via `/codedetective new`, `Promote or mute Section 5 spotlight items` when rows are listed, or `Stop`).
+7. **Report path & next-step choices:** path to `code-health-report.md`, then the Stage 9 question (`Confirm with a new audit` via `/codedetective new`, `Promote or mute Section 5 spotlight items` when rows are listed, or `Stop`).
 
 ---
 
