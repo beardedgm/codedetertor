@@ -64,7 +64,7 @@ The **current run** is the one named in `.audit/current-run`; if that file is mi
 | `/codedetective fix` (no ID), or `next` | Plan and execute the next eligible task in queue order. |
 | `/codedetective fix all` | Build everything that has an approved plan, in the plan's order, delivering each P0 or P1 task and each P2 group as its own pull request and going straight on to the next. Stops only at a problem. Needs `Delivery: automatic` (see Delivery). |
 | `/codedetective fix batch <name>` | Build every task in one approved P2 group back to back and deliver it as one pull request, stopping at the first problem. See Batch fixing. |
-| `/codedetective review <file>`, or a review pasted into the conversation | Take findings from outside (another reviewer, another AI, the developer's notes) into the current run. Each claim is checked against the code and proven or refuted before it can become a task. Read-only: changes no code. Complete runs only. Read `references/external-review.md`. |
+| `/codedetective review <file>`, or a review pasted into the conversation | Take findings from outside (another reviewer, another AI, the developer's notes) into the current run. Each claim is checked against the code and proven or refuted before it can become a task. Read-only: changes no code. Complete runs only. With no file and nothing pasted, it writes a brief the developer can hand to an outside reviewer. Read `references/external-review.md`. |
 | `/codedetective status` | Summarize the current run's verdict and how far to trust it, progress, counts by tier, and queue state, and list past runs with their verdicts. End by naming the next step and its command. Change nothing. |
 
 `status` works on the current run at any time. `plan` and `fix` work only on a complete run, because the developer is promised the whole audit and its full report before any change is discussed. If either is invoked while the current run is unfinished, change nothing: say the audit has to finish first and how far it has got, and ask whether to continue it. There is no override, including for a serious finding. Fixing a run's queue can take days; starting a new run makes the new one current, and the old queue stays in history.
@@ -85,7 +85,7 @@ This file holds the rules that apply at every moment. The step-by-step detail is
 |---|---|---|
 | `references/audit.md` | Before Phase 0 of an audit, before `pass`, and when resuming an unfinished audit | Tell the developer what the audit needs; Gather tool evidence first; The audit runs straight through; Every audit covers the whole repository; Make coverage checkable; the phases; Stack reference files; Technologies without a stack file; Fixed-question checks; Checklist IDs; Verifier before queueing; Standards mapping; Performance; Judgment calls; Every finding must earn its place; P2 materiality floor; A P2 needs two looks; Proof of pass; End of the audit |
 | `references/decisions.md` | Before writing the final report, and at the decision step | Closing the gaps that code cannot; Settling a Probable item; Blocked tasks become decisions; Earlier decisions are re-evaluated; The decision step |
-| `references/fixing.md` | Before any plan and before any fix | Plan mode; Save approved plans; Single-task plan; What `plan` covers; A plan is a list of pull requests; Batch plan; Drift check; the twelve remediation steps; Proof of done; Batch fixing; When the user asks for a commit, pull request or merge |
+| `references/fixing.md` | Before any plan and before any fix | Plan mode; Save approved plans; Single-task plan; What `plan` covers; A plan is a list of pull requests; Batch plan; Drift check; the twelve remediation steps; Proof of done; Fix review; Batch fixing; When the user asks for a commit, pull request or merge |
 | `references/flow.md` | At every stop and on `resume` | The stages, where each one stops, what is asked there |
 | `references/delivery.md` | Before the first fix of a run | How every fix leaves as a pull request |
 | `references/pass-1-security.md` to `pass-4-quality.md` | At the start of that pass | The checklist items |
@@ -177,7 +177,7 @@ Read `references/fixing.md` before writing any plan. It holds plan mode, what ea
 
 ## Remediation (fix mode only)
 
-Read `references/fixing.md` before any fix, and take every task through its twelve steps. A task is Done only when it is proven, as "Proof of done" in that file sets out.
+Read `references/fixing.md` before any fix, and take every task through its twelve steps. A task is Done only when it is proven, as "Proof of done" in that file sets out, and a fix is delivered only after a reviewer who did not write it has tried to break it ("Fix review").
 
 **Never weaken security or test integrity to make a check pass.** That includes hardcoding tokens or credentials, disabling TLS verification, commenting out or bypassing auth middleware, skipping or deleting tests, loosening assertions, adding suppression comments, bypassing git hooks, and catching and swallowing errors. These shortcuts convert a visible problem into an invisible one. If a task cannot pass without one of them, stop and report the blocker.
 

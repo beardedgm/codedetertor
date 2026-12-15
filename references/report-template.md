@@ -434,6 +434,8 @@ VERIFICATION COMMANDS:
   - Planned: <Type check, lint, or build command>
 DONE CRITERIA:
   <Unambiguous, verifiable condition confirming the fix without regression>
+FIX REVIEW:
+  <Filled in before delivery: "No objection", with what the reviewer checked; or each objection and whether it held; or "Reviewed by the agent that wrote the fix" when no separate reviewer could be started>
 VERIFICATION RESULTS:
   <Filled in when done: each command run after the last edit and its outcome, the regression test's result before and after the fix, the diff check result, the evidence change before and after, and how the done criteria were met>
 ```
