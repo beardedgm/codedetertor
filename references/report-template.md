@@ -35,7 +35,17 @@ The developer can drop this at `.audit/context.md` to sharpen the investigation.
 - Delivery: <automatic | ask> (automatic unless the developer said otherwise; told once, before the first fix, on <date>)
 - Branch prefix: <codedetective/ | repo convention such as claude/>
 - Delivery check (<date>): GitHub and `gh` <yes | no>; default branch <name>; merge method <merge | squash>; auto-merge allowed <yes | no>; required checks <names | none>; checks on pull requests <yes | none>; merging is done by <GitHub's auto-merge | the skill at check points | the developer>
+
+## Critical paths
+<Proposed by the audit on <date>, not yet confirmed | Confirmed by the developer on <date>>. Every audit asks the same questions about each one (`references/fixed-questions.md`).
+
+| ID | Path | Starts at | Broken means |
+|---|---|---|---|
+| CP-01 | <Sign-in> | <server/src/auth/routes.js#login> | <a wrong password is accepted> |
+| CP-02 | <Campaign ownership check> | <server/src/campaigns/guard.js#requireOwner> | <another account's campaign can be read or changed> |
 ```
+
+The skill writes the Critical paths section itself: it drafts the list on the first audit and records the developer's answer. The rows above only show the format; never copy them.
 
 ---
 
@@ -235,6 +245,14 @@ One line per gated item (every checklist item except `QUAL-11` to `QUAL-16`, plu
 | GAP-Supabase | Unverified | No stack reference; checked against the general checklists only |
 
 Rows cover every gated checklist item, every non-advisory item of each loaded stack reference, one `GAP-<technology>` row per detected technology with no stack reference, one `COV-<area>` row per area or file left unexamined (section 10), and a `CHALLENGE-<area>` row for any area the challenge did not cover (section 12). Outcomes: Passed (a Verified Safeguard or nothing found by a check the row describes), Not Applicable, Confirmed by developer (with what they said and the date), Accepted (with the reason), Backlog (only P2 tasks are open against the item, with their IDs), Finding (an open P0 or P1 task, with task or section reference), Probable (with the next step that would settle it and the priority it would have), Unverified (with the blocker), Decision Needed. An item with both a P2 task and a P0 or P1 task is a Finding. The verdict counts come from this table.
+
+**Fixed Questions.** Under the coverage table, one row for every question of every fixed-question item, for every unit it is asked of (`references/fixed-questions.md`). The item's row in the coverage table is worked out from these.
+
+| Item | Question | Asked of | Answer | Evidence |
+|---|---|---|---|---|
+| ARCH-05 | T1 | server tests (`npm test`) | Holds | `evidence/suppressions.json`: no skip or focus marker |
+| ARCH-05 | T3 | browser tests (`npm run e2e`) | Unverified | needs a running API; not run here |
+| ARCH-05 | C2 | CP-02 Campaign ownership check | Fails | P2-07: no test fails when the check is removed |
 
 A Passed row is a claim someone may try to break, so it carries its proof of pass: what was examined (the files or areas read, or the tool and its result) and the fact that makes the item pass. A row that says only "checked" or "nothing found" is not a pass; record it as Unverified with the reason.
 

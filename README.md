@@ -291,6 +291,7 @@ The same goes for the skill's own past conclusions: a finding it once ruled a fa
 - **Everything that fails the standard is queued.** P0 and P1 fixes decide the verdict. Low-impact findings go to the P2 backlog, where they are counted and carried from audit to audit until they are fixed or you accept them. None is dropped.
 - **Opinions never block the verdict.** Pass 4's judgment calls (design fit, naming, simplicity) are advisory only, so "could be written differently" never keeps you from the finish line.
 - **A pass has to show its work.** Every passed item says what was examined and what it showed ("all 14 route files read; every handler checks the owner before the query"), so you, or a reviewer trying to break it, can check the claim. An item the audit cannot say that for is reported as not checked, never as passed.
+- **Test checks ask the same questions every time.** "Are the tests good enough?" gets a different answer from every reviewer. So the test check asks eight fixed questions with yes or no answers: six of each test suite (skipped tests, tests that assert nothing, the same result twice in random order, retries, no real outside services, a full run before release) and two of each critical path (which test covers it, and would that test fail if the path broke). The critical paths are a list you confirm once, kept in `.audit/context.md`. Anything else a reviewer notices about tests is printed as an advisory note and tracked across audits, never queued.
 - **Only an audit can confirm it.** When you fix the last P0 or P1, the verdict says all P0 and P1 findings are fixed and offers `/codedetective new` to confirm, because the fixes changed code the audit never saw.
 - **The verdict has a date.** It applies to the audited commit. New code, a newly published vulnerability in a package you use, or a new edition of a standard can change it, which is what the next audit is for.
 - **It is not a proof of zero bugs.** No tool or reviewer can prove that. It shows every item in the standard was checked and passed.
@@ -435,6 +436,7 @@ references/
   delivery.md                   How every fix leaves as a pull request, and what happens when a check fails
   history.md                    How history.mjs tracks findings, comebacks, circles, and fixes across runs
   runs.md                       Legacy files, upgrading an older report, stale runs, and keeping project tools out of .audit/
+  fixed-questions.md            Checks asked as fixed questions, and the critical paths list they are asked of
   external-review.md            How findings from outside the audit are checked and added
   report-template.md            Report structure, task format, context template
 scripts/
