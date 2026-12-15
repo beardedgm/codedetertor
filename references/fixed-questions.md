@@ -7,6 +7,7 @@ A checklist item marked as fixed questions is asked differently. It lists its qu
 Items asked this way:
 - **ARCH-05** Test Integrity (`references/pass-3-architecture.md`)
 - **SEC-18** Concurrency & Consistency (`references/pass-1-security.md`)
+- **ARCH-02** Contract Symmetry (`references/pass-3-architecture.md`)
 
 ## Contents
 - The rules
@@ -43,7 +44,7 @@ They are kept as a list in `.audit/context.md`, shared by every run (format in `
 
 ## Units found by search
 
-Some questions are asked of things the code itself lists: locks and leases, scheduled jobs and workers, and other kinds an item names. They need no list in `.audit/context.md`, because the same search finds the same units every time.
+Some questions are asked of things the code itself lists: locks and leases, scheduled jobs and workers, saved formats, and other kinds an item names. They need no list in `.audit/context.md`, because the same search finds the same units every time.
 
 - Find them in Phase 0 from the code that defines them: the scheduler's table, a worker's registration, each lock or lease by its name. A unit is the thing itself, counted once, however many places use it.
 - Write the search beside what it found, in the line under the report's Fixed Questions table (the pattern searched for, or the file read), so the next audit and the challenge repeat it and not a different one.
