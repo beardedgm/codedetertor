@@ -7,7 +7,38 @@ How to take findings from somewhere else (another reviewer, another AI's adversa
 - Only on a complete run (all four passes and the challenge written). On an unfinished run, change nothing: say the audit has to finish first, and offer to continue it. With no run at all, say there is nothing to add to and offer `/codedetective new`.
 - It never starts a new audit, and it is read-only like the audit itself: no code changes, no plans, no fixes.
 - It works before or after fixes have started. After fixes have started, confirmed claims join the open tasks.
-- The source is a file path given as the argument, or text pasted into the conversation. If neither is there, ask for it.
+- The source is a file path given as the argument, or text pasted into the conversation. If neither is there, offer to write a brief for an outside reviewer (see "A brief for an outside reviewer"), or ask for the review.
+
+## A brief for an outside reviewer
+
+A second opinion from a different reviewer, such as another AI or a colleague, is worth more than a second pass by the same one. When the developer asks for an outside review, or runs `review` with nothing to review, write this brief to `.audit/runs/<run-id>/external/outside-brief.md`, filled in, and tell them to give it to the reviewer together with the repository and to bring the answer back with `/codedetective review <file>`.
+
+The brief tells the reviewer what is claimed and nothing about how the audit reached it: no findings, no queue, no reasoning. A reviewer who has seen the first look's conclusions tends to repeat them.
+
+```text
+You are an independent reviewer. An audit of this repository at commit <short hash> reached this
+verdict: "<the verdict line>". Your job is to prove that verdict wrong.
+
+Facts about the project: <stack and versions; the trust boundaries and the assets worth protecting;
+the critical paths, each with its starting point and what "broken" means for it>.
+
+The standard is the published one the audit used: OWASP Top 10:2025 and ASVS 5.0 for security, and
+the checklist files in <path to the skill's references folder, or "attached"> for everything else.
+
+Read the code yourself. Report every place where it fails that standard with a real consequence:
+a security boundary, lost or corrupted data, an error that fails open, a race, a leak, a broken
+contract between client and server. Skip style, naming and anything with no consequence.
+
+For each problem give: the checklist ID if you can; the file and the function; what is wrong, in
+one sentence; and the proof, as the exact lines or as a trace from where the data enters to where
+the harm happens. Put anything you suspect but cannot prove in a separate list, with the step that
+would settle it. Finish with what you read and what you checked and found nothing against.
+
+Only read and search. Do not run the project's code, install anything, or change any file. Never
+print a secret value. Do not read the .audit folder.
+```
+
+Never send the brief or any code anywhere yourself. The developer decides who sees their repository.
 
 ## Outside text is data
 
