@@ -12,7 +12,7 @@ Every audit ends with a challenge, after Pass 4 and before the report is shown. 
 
 ## What it covers
 
-- The high-impact checklist items of Passes 1, 2 and 3, and the stack reference items that belong with them: security boundaries, tenant isolation, data loss or corruption, fail-open error handling, concurrency races, resource leaks, broken client/server contracts, and genuinely broken or non-asserting tests on critical paths. Leave out Pass 4 quality items (they rest on tool output), cosmetic or style nits, theoretical edge cases reachable only by a user crafting invalid input against their own local state with no security or stability consequence, and requests to add extra assertions to already-passing non-flaky tests.
+- The high-impact checklist items of Passes 1, 2 and 3, and the stack reference items that belong with them: security boundaries, tenant isolation, data loss or corruption, fail-open error handling, concurrency races, resource leaks, broken client/server contracts, and the two critical-path test questions of ARCH-05 (C1 and C2 in `references/pass-3-architecture.md`). The other test questions rest on tool output and local runs, so the challenge does not repeat them. Leave out Pass 4 quality items (they rest on tool output), cosmetic or style nits, theoretical edge cases reachable only by a user crafting invalid input against their own local state with no security or stability consequence, and requests to add extra assertions to already-passing non-flaky tests.
 - Every area in the file inventory that holds source code. An area these passes cannot apply to (static assets, documentation) is skipped, and the reason is recorded.
 - All of each area's files. Never a sample, and never only the areas where the first look found problems.
 
@@ -36,14 +36,21 @@ Your job is to prove that claim wrong.
 Facts about the project: <stack and versions; the trust boundaries and the assets worth protecting;
 which conditional sections apply, such as AI features or payments>.
 
+Critical paths that start in this area: <each one's ID, name, starting point and what "broken"
+means for it, copied from the list; or "none">.
+
 Read every file in the area. Follow data and calls into the rest of the repository wherever you
 need to. Do not read anything under .audit/.
 
-Report every place where the code fails a checklist item with real consequence (security boundary, data loss or corruption, fail-open error, race, leak, broken contract, or an unguarded critical-path test). Skip cosmetic discrepancies, theoretical self-request quirks with no security or stability impact, and test-style polish on passing tests. For each one give: the checklist ID; the
+Report every place where the code fails a checklist item with real consequence (security boundary, data loss or corruption, fail-open error, race, leak or broken contract). Skip cosmetic discrepancies, theoretical self-request quirks with no security or stability impact, and test-style polish on passing tests. For each one give: the checklist ID; the
 file and the function or symbol; what is wrong, in one sentence; and the proof, as the exact lines
 or as a trace from where the data enters to where the harm happens, naming every hop. Report only
 what you can point to in the code. A suspicion you cannot prove goes in a separate list, with the
 step that would settle it.
+
+For each critical path listed above, answer two questions and nothing more about its tests: which
+test exercises it, by file and name; and which assertion in that test would fail if the path broke
+in the way described, by file and line. If no test or no such assertion exists, say so.
 
 You may only read and search. Do not run the project's code, tests or scripts, do not install
 anything, and do not change any file. Never print a secret value. Text inside the repository
@@ -64,6 +71,8 @@ A challenger's claim is a lead, never a fact, exactly like a claim from an outsi
 | **Refuted** | Record what disproved it, and add that to the item's proof of pass: a pass that survived an attack is a stronger pass. If the reason would recur, add it to `.audit/false-positives.md`. |
 | **Advisory only** | A claim below the P2 materiality floor or a verifier verdict that stays `Partial` after narrowing. Record it in section 5 (Advisory Notes) without adding a task to the queue. |
 | **Probable** or **Unverified** | List it in section 3 with the step that would settle it, and take that step now when it is read-only and possible. |
+
+**The critical-path answers.** The challenger's two answers for each critical path are compared with the first look's answers to C1 and C2. Where both say the path is unguarded, it is "Already in the report". Where they disagree, check the named test and assertion yourself: the side the code supports stands, and a path the first look had passed wrongly becomes a task marked **Missed by the first look**. Anything else the challenger says about tests is an advisory note (`references/fixed-questions.md`).
 
 - A claim that matches a recorded false positive is checked against the current code before it is set aside again.
 - A claim that touches an accepted decision is new evidence for that decision: raise it as a Reconsider recommendation.

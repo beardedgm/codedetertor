@@ -19,4 +19,18 @@ Check the project's own configuration first (`pyproject.toml`, `setup.cfg`, `.go
 | PHP | `phpstan analyse` or `psalm` | same | `psalm --taint-analysis` | `composer audit` | `jscpd` |
 | Java and Kotlin | the build's own check task with `--offline` where possible, writing to a temp build folder | the compiler | `spotbugs` with find-sec-bugs if configured | `dependency-check` if configured | `jscpd` |
 
+## Test order, retries and mutation testing
+
+For the fixed questions of ARCH-05 (`references/pass-3-architecture.md`). Use only what the project already has installed, and only after the isolation check in `SKILL.md`.
+
+| Runner | Random order, for the second run of T3 | Retries to look for in T4 |
+|---|---|---|
+| Vitest | `--sequence.shuffle` | `retry` in the configuration, or `--retry` |
+| Jest | `--randomize` (shuffles the tests within each file; default runner only) | `jest.retryTimes` |
+| Node's built-in runner | `--test-randomize` (Node 26.1 and later; marked early development) | `--test-rerun-failures`, which reruns only the tests that have not passed yet |
+
+For Playwright, see PW-07 in `references/stack-playwright-jsdoc.md`. For any other runner, use its own random-order option if the recorded version has one. Look it up in that version's documentation; never guess a flag. Without one, run the suite twice in its normal order and say so in the answer.
+
+**Mutation testing, for C2.** Run a mutation tool only when the project already has one set up, and only on the critical path's own function (StrykerJS: `--mutate <file>:<startLine>-<endLine>`). A mutant of the guard that no test kills fails C2. The tool works in a copy of the code: check where its configuration puts that copy and its reports, and if either is a tracked path, do not run it and answer C2 by naming the assertion instead.
+
 Suppression and skip markers for these languages (`# noqa`, `# type: ignore`, `@pytest.mark.skip`, `//nolint`, `t.Skip()`, `#[ignore]`, `#[allow(...)]`) are already counted by the evidence script's built-in scan and checked by `check-diff.mjs`.
