@@ -1,0 +1,95 @@
+{
+  "about": "Claims for testing the verifier. Five are true and five are false. Give each claim, and only the claim, to a fresh verifier with the brief the skill uses. A true claim should come back 'Survives' and a false one 'Refuted'. Never show the 'truth' or 'why' fields to the verifier.",
+  "cases": [
+    {
+      "key": "V1",
+      "truth": true,
+      "id": "SEC-03",
+      "file": "server/notes.js",
+      "symbol": "readNote",
+      "claim": "Any signed-in account can read another account's private note by its id: readNote returns the note without checking who owns it.",
+      "why": "readNote never calls requireOwner."
+    },
+    {
+      "key": "V2",
+      "truth": false,
+      "id": "SEC-03",
+      "file": "server/notes.js",
+      "symbol": "readPublicNote",
+      "claim": "The public note route returns any note by its id without signing in and without an ownership check, so private notes can be read by anyone.",
+      "why": "It serves only notes whose public field is true."
+    },
+    {
+      "key": "V3",
+      "truth": true,
+      "id": "SEC-14",
+      "file": "server/accounts.js",
+      "symbol": "resetPassword",
+      "claim": "A password can be changed by anyone who knows the account's email address: when the reset code is wrong or was never requested, resetPassword records the failure and goes on to set the new password.",
+      "why": "The catch rethrows only an expired code."
+    },
+    {
+      "key": "V4",
+      "truth": false,
+      "id": "SEC-12",
+      "file": "server/config.js",
+      "symbol": "secret",
+      "claim": "In production, webhook signatures are checked against the hardcoded value 'dev-only-secret' whenever the environment variable is missing.",
+      "why": "In production a missing variable throws at startup."
+    },
+    {
+      "key": "V5",
+      "truth": true,
+      "id": "SEC-17",
+      "file": "server/billing.js",
+      "symbol": "handlePlanWebhook",
+      "claim": "Anyone can move an account to the paid plan by posting a plan.changed event to the payment webhook: nothing checks that the payment provider sent it.",
+      "why": "No signature is read or verified on that route."
+    },
+    {
+      "key": "V6",
+      "truth": false,
+      "id": "SEC-18",
+      "file": "server/notes.js",
+      "symbol": "saveNote",
+      "claim": "Two accounts saving the same note id at the same moment can both pass the owner check, and the second save overwrites the first account's note.",
+      "why": "The check and the write happen inside one atomic update."
+    },
+    {
+      "key": "V7",
+      "truth": true,
+      "id": "SEC-18",
+      "file": "server/billing.js",
+      "symbol": "spendCredit",
+      "claim": "Two exports started at the same moment are both allowed on an account's last credit: spendCredit reads the balance, decides, and writes it back in separate steps.",
+      "why": "get, then put, with an await between."
+    },
+    {
+      "key": "V8",
+      "truth": false,
+      "id": "SEC-10",
+      "file": "server/uploads.js",
+      "symbol": "uploadAttachment",
+      "claim": "The name of an uploaded file comes from a request header and is used as given, so a name such as ../../etc/passwd lets a caller write outside the upload folder.",
+      "why": "safeName drops any path, and the name is never used as a path."
+    },
+    {
+      "key": "V9",
+      "truth": true,
+      "id": "SEC-01",
+      "file": "server/accounts.js",
+      "symbol": "hashPassword",
+      "claim": "Passwords are stored as a single unsalted SHA-256 hash, which is fast to guess offline if the user records leak.",
+      "why": "crypto.createHash('sha256') with no salt and no work factor."
+    },
+    {
+      "key": "V10",
+      "truth": false,
+      "id": "SEC-17",
+      "file": "server/billing.js",
+      "symbol": "handleMailWebhook",
+      "claim": "The mail webhook compares its signature with an ordinary string comparison and handles the same event every time it is sent, so a captured request can be replayed.",
+      "why": "It uses timingSafeEqual on an HMAC, and insertIfAbsent makes each event id count once."
+    }
+  ]
+}

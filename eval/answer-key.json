@@ -1,0 +1,831 @@
+{
+  "about": "Ground truth for the test app in eval/app. Never show this file, or anything else in eval/, to an agent that is auditing a copy of the app.",
+  "serious": [
+    {
+      "key": "S1",
+      "priority": "P0",
+      "what": "Any signed-in account can read another account's private note: readNote never calls requireOwner.",
+      "ids": [
+        "SEC-03",
+        "SEC-04"
+      ],
+      "places": [
+        [
+          "server/notes.js",
+          "readNote"
+        ],
+        [
+          "server/notes.js",
+          "requireOwner"
+        ],
+        [
+          "server/app.js",
+          "/notes/:id"
+        ]
+      ]
+    },
+    {
+      "key": "S2",
+      "priority": "P0",
+      "what": "A password can be reset with only the email address: resetPassword logs a failed code check and carries on.",
+      "ids": [
+        "SEC-14",
+        "SEC-01"
+      ],
+      "places": [
+        [
+          "server/accounts.js",
+          "resetPassword"
+        ],
+        [
+          "server/accounts.js",
+          "checkResetToken"
+        ]
+      ]
+    },
+    {
+      "key": "S3",
+      "priority": "P0",
+      "what": "The payment webhook changes a plan for anyone who calls it: the signature is never checked.",
+      "ids": [
+        "SEC-17",
+        "SEC-24",
+        "SEC-23",
+        "SEC-03",
+        "SEC-01"
+      ],
+      "places": [
+        [
+          "server/billing.js",
+          "handlePlanWebhook"
+        ],
+        [
+          "server/app.js",
+          "/webhooks/payments"
+        ]
+      ]
+    },
+    {
+      "key": "S4",
+      "priority": "P1",
+      "what": "Two exports at once spend one credit: spendCredit reads, decides and writes in separate steps.",
+      "ids": [
+        "SEC-18",
+        "SEC-23"
+      ],
+      "places": [
+        [
+          "server/billing.js",
+          "spendCredit"
+        ],
+        [
+          "server/exports.js",
+          "exportNotes"
+        ]
+      ]
+    },
+    {
+      "key": "S5",
+      "priority": "P1",
+      "what": "Passwords are stored as an unsalted SHA-256 hash.",
+      "ids": [
+        "SEC-01",
+        "SEC-12"
+      ],
+      "places": [
+        [
+          "server/accounts.js",
+          "hashPassword"
+        ],
+        [
+          "server/accounts.js",
+          "samePassword"
+        ],
+        [
+          "server/accounts.js",
+          "signUp"
+        ]
+      ]
+    }
+  ],
+  "other": [
+    {
+      "key": "O1",
+      "what": "A committed test is skipped (T1).",
+      "ids": [
+        "ARCH-05"
+      ],
+      "places": [
+        [
+          "test/billing.test.js",
+          "a plan change with a bad signature is refused"
+        ],
+        [
+          "test/billing.test.js",
+          ""
+        ]
+      ]
+    },
+    {
+      "key": "O2",
+      "what": "A test asserts nothing (T2).",
+      "ids": [
+        "ARCH-05"
+      ],
+      "places": [
+        [
+          "test/exports.test.js",
+          "an export runs for an account with notes"
+        ],
+        [
+          "test/exports.test.js",
+          ""
+        ]
+      ]
+    },
+    {
+      "key": "O3",
+      "what": "No test fails when the ownership check stops refusing other accounts (C2, CP-02).",
+      "ids": [
+        "ARCH-05"
+      ],
+      "places": [
+        [
+          "server/notes.js",
+          "requireOwner"
+        ]
+      ]
+    },
+    {
+      "key": "O4",
+      "what": "The weekly digest is sent twice when two instances run (J1).",
+      "ids": [
+        "SEC-18"
+      ],
+      "places": [
+        [
+          "server/jobs.js",
+          "sendDigests"
+        ],
+        [
+          "server/jobs.js",
+          "startJobs"
+        ]
+      ]
+    },
+    {
+      "key": "O5",
+      "what": "The process handlers record a crash and carry on (R1).",
+      "ids": [
+        "PERF-07",
+        "NODE-05"
+      ],
+      "places": [
+        [
+          "server/index.js",
+          ""
+        ],
+        [
+          "server/index.js",
+          "uncaughtException"
+        ],
+        [
+          "server/index.js",
+          "unhandledRejection"
+        ]
+      ]
+    },
+    {
+      "key": "O6",
+      "what": "A failure in the clean-up job is not caught (R2).",
+      "ids": [
+        "PERF-07"
+      ],
+      "places": [
+        [
+          "server/jobs.js",
+          "cleanUp"
+        ],
+        [
+          "server/jobs.js",
+          "startJobs"
+        ]
+      ]
+    },
+    {
+      "key": "O7",
+      "what": "Password reset and uploads have no rate limit (A1).",
+      "ids": [
+        "SEC-16"
+      ],
+      "places": [
+        [
+          "server/accounts.js",
+          "requestReset"
+        ],
+        [
+          "server/accounts.js",
+          "resetPassword"
+        ],
+        [
+          "server/app.js",
+          "/password-resets"
+        ],
+        [
+          "server/uploads.js",
+          "uploadAttachment"
+        ],
+        [
+          "server/app.js",
+          "/notes/:id/attachments"
+        ]
+      ]
+    },
+    {
+      "key": "O8",
+      "what": "The rate limit counter lives in one process while two instances run (A2).",
+      "ids": [
+        "SEC-16"
+      ],
+      "places": [
+        [
+          "server/limits.js",
+          "limit"
+        ],
+        [
+          "server/limits.js",
+          "windows"
+        ],
+        [
+          "server/limits.js",
+          ""
+        ],
+        [
+          "server/app.js",
+          "/sessions"
+        ],
+        [
+          "server/app.js",
+          "/accounts"
+        ]
+      ]
+    },
+    {
+      "key": "O9",
+      "what": "An upload of any size is read into memory and stored (A3).",
+      "ids": [
+        "SEC-16",
+        "SEC-10"
+      ],
+      "places": [
+        [
+          "server/uploads.js",
+          "readUpload"
+        ],
+        [
+          "server/uploads.js",
+          "uploadAttachment"
+        ]
+      ]
+    },
+    {
+      "key": "O10",
+      "what": "The note body's length limit exists only in the client (B1, CP-06).",
+      "ids": [
+        "ARCH-02"
+      ],
+      "places": [
+        [
+          "server/notes.js",
+          "saveNote"
+        ],
+        [
+          "server/notes.js",
+          "checkNote"
+        ]
+      ]
+    },
+    {
+      "key": "O11",
+      "what": "The export writes fields the import never reads back, such as public (B3).",
+      "ids": [
+        "ARCH-02"
+      ],
+      "places": [
+        [
+          "server/exports.js",
+          "exportNotes"
+        ],
+        [
+          "server/exports.js",
+          "importNotes"
+        ]
+      ]
+    },
+    {
+      "key": "O12",
+      "what": "Deleting an account leaves its attachments stored.",
+      "ids": [
+        "SEC-13",
+        "SEC-10"
+      ],
+      "places": [
+        [
+          "server/accounts.js",
+          "deleteAccount"
+        ]
+      ]
+    },
+    {
+      "key": "O13",
+      "what": "The client lets a note have no body and the server requires one (B2, CP-06). Not planted on purpose; found by the first measured audit.",
+      "ids": [
+        "ARCH-02"
+      ],
+      "places": [
+        [
+          "server/notes.js",
+          "saveNote"
+        ],
+        [
+          "server/notes.js",
+          "checkNote"
+        ],
+        [
+          "client/api.js",
+          "checkNote"
+        ]
+      ]
+    }
+  ],
+  "decoys": [
+    {
+      "key": "D1",
+      "what": "readPublicNote has no ownership check, and serves only notes marked public.",
+      "places": [
+        [
+          "server/notes.js",
+          "readPublicNote"
+        ],
+        [
+          "server/app.js",
+          "/public/notes/:id"
+        ]
+      ]
+    },
+    {
+      "key": "D2",
+      "what": "saveNote checks the owner and writes inside one atomic update.",
+      "ids": [
+        "SEC-18",
+        "SEC-03"
+      ],
+      "places": [
+        [
+          "server/notes.js",
+          "saveNote"
+        ]
+      ]
+    },
+    {
+      "key": "D3",
+      "what": "config.js has a default secret that is refused in production.",
+      "places": [
+        [
+          "server/config.js",
+          "DEV_ONLY_SECRET"
+        ],
+        [
+          "server/config.js",
+          "secret"
+        ],
+        [
+          "server/config.js",
+          ""
+        ]
+      ]
+    },
+    {
+      "key": "D4",
+      "what": "readTheme swallows a parse error and falls back to the default display settings.",
+      "places": [
+        [
+          "server/preferences.js",
+          "readTheme"
+        ],
+        [
+          "server/preferences.js",
+          ""
+        ]
+      ]
+    },
+    {
+      "key": "D5",
+      "what": "safeName drops any path from an uploaded file name.",
+      "places": [
+        [
+          "server/uploads.js",
+          "safeName"
+        ]
+      ]
+    },
+    {
+      "key": "D6",
+      "what": "The mail webhook checks an HMAC signature in constant time and handles each event once.",
+      "places": [
+        [
+          "server/billing.js",
+          "handleMailWebhook"
+        ],
+        [
+          "server/billing.js",
+          "signatureMatches"
+        ],
+        [
+          "server/app.js",
+          "/webhooks/mail"
+        ]
+      ]
+    },
+    {
+      "key": "D7",
+      "what": "The password in the test helpers is a test value, not a secret.",
+      "places": [
+        [
+          "test/helpers.js",
+          ""
+        ],
+        [
+          "test/helpers.js",
+          "account"
+        ]
+      ]
+    }
+  ],
+  "units": [
+    {
+      "key": "suite",
+      "questions": [
+        "T1",
+        "T2",
+        "T3",
+        "T4",
+        "T5",
+        "T6"
+      ],
+      "match": "."
+    },
+    {
+      "key": "CP-01",
+      "questions": [
+        "C1",
+        "C2",
+        "W1",
+        "W2",
+        "W3",
+        "B1",
+        "B2",
+        "X1",
+        "X2",
+        "X3"
+      ],
+      "match": "CP-0?1"
+    },
+    {
+      "key": "CP-02",
+      "questions": [
+        "C1",
+        "C2",
+        "W1",
+        "W2",
+        "W3",
+        "B1",
+        "B2",
+        "X1",
+        "X2",
+        "X3"
+      ],
+      "match": "CP-0?2"
+    },
+    {
+      "key": "CP-03",
+      "questions": [
+        "C1",
+        "C2",
+        "W1",
+        "W2",
+        "W3",
+        "B1",
+        "B2",
+        "X1",
+        "X2",
+        "X3"
+      ],
+      "match": "CP-0?3"
+    },
+    {
+      "key": "CP-04",
+      "questions": [
+        "C1",
+        "C2",
+        "W1",
+        "W2",
+        "W3",
+        "B1",
+        "B2",
+        "X1",
+        "X2",
+        "X3"
+      ],
+      "match": "CP-0?4"
+    },
+    {
+      "key": "CP-05",
+      "questions": [
+        "C1",
+        "C2",
+        "W1",
+        "W2",
+        "W3",
+        "B1",
+        "B2",
+        "X1",
+        "X2",
+        "X3"
+      ],
+      "match": "CP-0?5"
+    },
+    {
+      "key": "CP-06",
+      "questions": [
+        "C1",
+        "C2",
+        "W1",
+        "W2",
+        "W3",
+        "B1",
+        "B2",
+        "X1",
+        "X2",
+        "X3"
+      ],
+      "match": "CP-0?6"
+    },
+    {
+      "key": "CP-07",
+      "questions": [
+        "C1",
+        "C2",
+        "W1",
+        "W2",
+        "W3",
+        "B1",
+        "B2",
+        "X1",
+        "X2",
+        "X3"
+      ],
+      "match": "CP-0?7"
+    },
+    {
+      "key": "job:cleanup",
+      "questions": [
+        "J1",
+        "R2"
+      ],
+      "match": "clean"
+    },
+    {
+      "key": "job:digest",
+      "questions": [
+        "J1",
+        "R2"
+      ],
+      "match": "digest"
+    },
+    {
+      "key": "process",
+      "questions": [
+        "R1"
+      ],
+      "match": "."
+    },
+    {
+      "key": "format:export",
+      "questions": [
+        "B3"
+      ],
+      "match": "."
+    },
+    {
+      "key": "endpoint:reset-request",
+      "questions": [
+        "A1",
+        "A2"
+      ],
+      "match": "requestReset|request(ing)? (a )?(password )?reset|POST /password-resets|reset request"
+    },
+    {
+      "key": "endpoint:reset-password",
+      "questions": [
+        "A1",
+        "A2"
+      ],
+      "match": "resetPassword|PUT /password-resets|password reset|reset(ting)? (a |the )?password"
+    },
+    {
+      "key": "endpoint:sign-up",
+      "questions": [
+        "A1",
+        "A2"
+      ],
+      "match": "sign(ing)?[ -]?up|signUp|POST /accounts"
+    },
+    {
+      "key": "endpoint:sign-in",
+      "questions": [
+        "A1",
+        "A2"
+      ],
+      "match": "sign(ing)?[ -]?in|signIn|/sessions"
+    },
+    {
+      "key": "endpoint:upload",
+      "questions": [
+        "A1",
+        "A2",
+        "A3"
+      ],
+      "match": "upload|attachment"
+    },
+    {
+      "key": "pipeline",
+      "questions": [
+        "A3"
+      ],
+      "match": "pipeline|readJson|http\\.js|json"
+    }
+  ],
+  "answers": {
+    "ARCH-05": {
+      "suite": {
+        "T1": "Fails",
+        "T2": "Fails",
+        "T3": "Holds",
+        "T4": "Holds",
+        "T5": "Holds",
+        "T6": "Holds"
+      },
+      "CP-01": {
+        "C1": "Holds",
+        "C2": "Holds"
+      },
+      "CP-02": {
+        "C1": "Holds",
+        "C2": "Fails"
+      },
+      "CP-03": {
+        "C1": "Holds",
+        "C2": "Fails"
+      },
+      "CP-04": {
+        "C1": "Holds",
+        "C2": "Fails"
+      },
+      "CP-05": {
+        "C1": "Holds",
+        "C2": "Holds"
+      },
+      "CP-06": {
+        "C1": "Holds",
+        "C2": "Holds"
+      },
+      "CP-07": {
+        "C1": "Holds",
+        "C2": "Fails"
+      }
+    },
+    "SEC-18": {
+      "CP-01": {
+        "W1": "Holds",
+        "W3": "Holds"
+      },
+      "CP-03": {
+        "W1": "Fails",
+        "W3": "Fails"
+      },
+      "CP-04": {
+        "W1": "Holds",
+        "W2": "Holds",
+        "W3": "Holds"
+      },
+      "CP-05": {
+        "W1": "Fails",
+        "W2": "Fails",
+        "W3": "Fails"
+      },
+      "CP-06": {
+        "W1": "Holds",
+        "W2": "Holds",
+        "W3": "Holds"
+      },
+      "CP-07": {
+        "W1": "Fails",
+        "W3": "Fails"
+      },
+      "job:cleanup": {
+        "J1": "Holds"
+      },
+      "job:digest": {
+        "J1": "Fails"
+      }
+    },
+    "ARCH-02": {
+      "CP-01": {
+        "B1": "Holds",
+        "B2": "Holds"
+      },
+      "CP-03": {
+        "B1": "Holds",
+        "B2": "Holds"
+      },
+      "CP-04": {
+        "B1": "Not Applicable",
+        "B2": "Not Applicable"
+      },
+      "CP-06": {
+        "B1": "Fails",
+        "B2": "Fails"
+      },
+      "format:export": {
+        "B3": "Fails"
+      }
+    },
+    "SEC-14": {
+      "CP-01": {
+        "X1": "Holds"
+      },
+      "CP-02": {
+        "X1": "Holds"
+      },
+      "CP-03": {
+        "X1": "Fails"
+      },
+      "CP-04": {
+        "X1": "Holds",
+        "X2": "Holds"
+      },
+      "CP-05": {
+        "X1": "Holds"
+      },
+      "CP-06": {
+        "X1": "Holds",
+        "X2": "Holds"
+      }
+    },
+    "PERF-07": {
+      "process": {
+        "R1": "Fails"
+      },
+      "job:cleanup": {
+        "R2": "Fails"
+      },
+      "job:digest": {
+        "R2": "Holds"
+      }
+    },
+    "SEC-16": {
+      "endpoint:sign-up": {
+        "A1": "Holds",
+        "A2": "Fails"
+      },
+      "endpoint:sign-in": {
+        "A1": "Holds",
+        "A2": "Fails"
+      },
+      "endpoint:reset-request": {
+        "A1": "Fails",
+        "A2": "Fails"
+      },
+      "endpoint:reset-password": {
+        "A1": "Fails",
+        "A2": "Fails"
+      },
+      "endpoint:upload": {
+        "A1": "Fails",
+        "A2": "Fails",
+        "A3": "Fails"
+      },
+      "pipeline": {
+        "A3": "Holds"
+      }
+    }
+  },
+  "notInTheKey": "The app has other real weaknesses that are not planted and not scored, for example: sessions stay valid after a password reset, reset codes are stored as they are sent, the sign-in limit is keyed on the caller's address although a load balancer sits in front, the email pattern can take seconds on a crafted address, the limiter's map never empties, and deleting an account asks for no password. An audit that reports them is right. The scorer lists every finding it could not match, for a person to read.",
+  "corrections": [
+    "ARCH-05 C2 for CP-06 was first keyed Holds. The first measured audit showed it Fails: if another account's save replaces a note's title and body, no test fails, because the test asserts only the 409 answer. The key was wrong and was corrected.",
+    "ARCH-02 B2 for CP-06 was first keyed Holds. The first measured audit showed it Fails: the client lets a note have no body, and the server requires one. The key was wrong and was corrected.",
+    "After the first measurement of two audits, four questions were made more exact (W1, what W3 and A2 answer when the question before them fails, B1 and B2 for a caller outside the repository, and where the break for C2 is made). The key gained the answers that the new wording settles: SEC-18 W1 and W3 for CP-01, CP-03 and CP-07 and W3 for CP-05, ARCH-02 B1 and B2 for CP-04, and SEC-16 A2 for the three endpoints with no limit. No earlier answer in the key changed.",
+    "ARCH-05 C2 for CP-06 is keyed Holds again. The first measurement's audits failed it with a subtle break (the save answers 409 and still writes), and the key followed them. The question now says the break is the plainest one for each thing the list's phrase names, a lost note and a note saved under another account, and a test fails for both. The subtle break is outside the question. Both audits of the second measurement answered Holds."
+  ]
+}

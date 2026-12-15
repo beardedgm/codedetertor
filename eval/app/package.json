@@ -1,0 +1,14 @@
+{
+  "name": "notes-desk",
+  "version": "0.4.0",
+  "private": true,
+  "type": "module",
+  "description": "A small notes service with accounts, paid plans and exports.",
+  "scripts": {
+    "start": "node server/index.js",
+    "test": "node --test test/*.test.js"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
