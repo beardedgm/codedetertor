@@ -28,7 +28,25 @@ What happens when a user stays active for hours: token expiry, signed URL expiry
 Unclosed connections, file handles, timers, listeners and streams; unbounded caches or in-memory collections.
 
 **PERF-07 Runtime Error Handling** [A10; CWE-703, CWE-390]
-Async errors are caught and surfaced with a defined outcome, failures do not leave partial state, process-level handlers for unhandled rejections and exceptions exist and exit rather than continue in an unknown state, and errors reach logs or an error tracker without leaking sensitive data.
+This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these two questions and no others.
+
+Of each process the project starts (every server, worker and script entry point recorded in Phase 0):
+
+| | Holds when | A failure shows |
+|---|---|---|
+| R1 | Process-level handlers for unhandled rejections and uncaught exceptions exist, record the error, and end the process rather than continue in an unknown state. | The entry point with no handler, or the handler that records and carries on. |
+
+Of each scheduled job, timer or queue worker (found by search; the same units as SEC-18's J1):
+
+| | Holds when | A failure shows |
+|---|---|---|
+| R2 | A failure inside it is caught and recorded, in a log or an error tracker, and has a defined outcome: it retries, marks the work failed, or stops. It neither ends the process without a trace nor disappears. | The job's body with no `catch`, or a `catch` that drops the error. |
+
+Pin a failure of R1 to the entry point's file, and of R2 to the job's definition.
+
+- **On a critical path,** whether an error stops the path, leaves a half-finished write or reaches the caller is asked by SEC-14 (X1 to X3); report it there. Whether what is logged leaks sensitive data is SEC-15.
+- **Priority** follows the task schema, by reachable consequence.
+- **Outside these questions:** an awaited call with no time limit, error handling in the interface on a path that is not on the list. Follow "What falls outside the questions" in `references/fixed-questions.md`.
 
 **PERF-08 Shutdown & Restarts** [Twelve-Factor IX]
 On a termination signal the process stops accepting connections, finishes in-flight work, flushes telemetry, closes database connections and exits. A shell wrapper in the start command does not swallow the signal.

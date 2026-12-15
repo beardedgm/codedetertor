@@ -40,8 +40,8 @@ Critical paths that start in this area: <each one's ID, name, starting point and
 means for it, copied from the list; or "none">.
 
 Other units in this area that fixed questions are asked of: <each lock or lease, scheduled job or
-worker, saved format and other unit the audit's search found here, with its file and name, and the
-search that found it; or "none">.
+worker, saved format, process entry point and listed endpoint the audit's search found here, with
+its file and name, and the search that found it; or "none">.
 
 Read every file in the area. Follow data and calls into the rest of the repository wherever you
 need to. Do not read anything under .audit/.

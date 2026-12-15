@@ -66,14 +66,47 @@ Caveat: what must be kept and for how long is often a legal or business decision
 ## Failure handling, logging & abuse
 
 **SEC-14 Mishandling of Exceptional Conditions** [A10; ASVS V16]
-Fail-open logic: a `catch` on an auth, payment or data-write path that grants access, continues, or returns success. Partial writes with no rollback. Unhandled promise rejections in background work. Errors that only log and continue where the caller needed to know.
+This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these three questions and no others, of each critical path (the list in `.audit/context.md`). Each is answered by a trace: Holds names the handler and its line; Fails names the lines that show it.
+
+| | Holds when | A failure shows |
+|---|---|---|
+| X1 | When a step on the path throws or is refused, the path stops: it does not grant access, report success, or carry on as if the step had worked. | The `catch` or handler, its line, and what it does next. |
+| X2 | When the path writes in more than one step and a later step fails, the earlier write is undone or the whole is safe to run again: a transaction, a compensating step, or steps that are the same done once or twice. | The two writes, and nothing that joins them. |
+| X3 | The caller learns that it failed, by an error answer or a visible message, and not only by a line in a log. | The error path that ends without telling the caller. |
+
+Pin a failure to the critical path's starting point.
+
+- **Background work** (a failure inside a scheduled job, timer or worker) is PERF-07's question R2; report it there.
+- **Priority** follows the task schema. A failure of X1 on an access or payment path is a security finding and needs the verifier's Survives.
+- **Outside these questions:** error handling on a path that is not on the list, a message that could be clearer, a call with no time limit. Follow "What falls outside the questions" in `references/fixed-questions.md`.
 
 **SEC-15 Security Logging & Alerting** [A09; ASVS V16]
 Security events (failed logins, authorization denials, admin actions, password resets) are logged; PII, tokens and secrets are not. Error tracker events are scrubbed before sending. Production error responses hide stack traces, queries, paths and internal names. Something actually alerts when these events spike.
 
 **SEC-16 Abuse Controls & Business Flows** [A06; OWASP API4:2023, API6:2023]
-Rate limits or quotas on authentication, password reset, signup, invites, upload signing, expensive operations and paid third-party calls. Request body size limits. Endpoints that can be scripted at scale to abuse a business flow. Require reachability: an endpoint that accepts unauthenticated or cheap input with no upstream limit.
-Caveat: a rate limiter that counts in one process's memory does nothing when more than one instance runs, including the overlap window during a deploy. Counters belong in a shared store. The right limit itself is a business decision; record it under Decisions Needed.
+This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these three questions and no others. Each is answered by a trace from the route to the limiter.
+
+Of each endpoint of these kinds (found by search, from the route table and from the callers of each outside service recorded in Phase 0; list every one): signing in, signing up, password reset, and sending a verification or an invite; upload signing and uploads; and any endpoint that calls a paid third-party service.
+
+| | Holds when | A failure shows |
+|---|---|---|
+| A1 | A rate limit or quota applies to it before the costly work is done. | The route, with no limiter between the request and the work. |
+| A2 | The limit's counter is kept in a shared store, so it holds when more than one instance runs. | The counter kept in one process's memory. |
+
+Of the request pipeline as a whole, and of each upload endpoint:
+
+| | Holds when | A failure shows |
+|---|---|---|
+| A3 | A request body above a stated size is refused before it is parsed or stored. | The parser or upload handler with no size limit. |
+
+Pin a failure of A1 or A2 to the endpoint's handler, and of A3 to the file that sets up the pipeline or to the upload handler.
+
+Caveat: a rate limiter that counts in one process's memory does nothing when more than one instance runs, including the overlap window during a deploy. Counters belong in a shared store.
+
+- **The right limit is a business decision.** A1 holds when a limit exists. Whether its number is right goes under Decisions Needed, never into the queue.
+- **One instance only.** When A2 fails and `.audit/context.md` records that the project runs a single instance, record a Decision Needed in place of a task: ask whether that will stay true, including the moment a deploy overlaps the old instance with the new.
+- **Priority** follows the task schema, by reachable consequence.
+- **Outside these questions:** an endpoint of another kind that could be scripted at scale, the cost of checking one request, stored records that grow without a cap. Follow "What falls outside the questions" in `references/fixed-questions.md`.
 
 **SEC-17 Webhooks & Integrations** [A08; OWASP API10:2023]
 Inbound webhooks verify signatures, reject replays, and process idempotently. Responses from third-party APIs are validated before use.
