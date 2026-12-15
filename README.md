@@ -417,6 +417,7 @@ references/
   challenge.md                  The second, independent look that ends every audit
   delivery.md                   How every fix leaves as a pull request, and what happens when a check fails
   history.md                    How history.mjs tracks findings, comebacks, circles, and fixes across runs
+  runs.md                       Legacy files, upgrading an older report, stale runs, and keeping project tools out of .audit/
   external-review.md            How findings from outside the audit are checked and added
   report-template.md            Report structure, task format, context template
 scripts/
