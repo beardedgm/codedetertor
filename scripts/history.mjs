@@ -12,6 +12,8 @@
 // Usage (from the repository root):
 //   node history.mjs record-run --run <run-id> --findings <file.json> [--advisories <file.json>] [--commit <sha>]
 //   node history.mjs add-finding --run <run-id> --findings <file.json>
+//   node history.mjs carry --run <run-id>
+//   node history.mjs resolve-carried --run <run-id> --results <file.json>
 //   node history.mjs record-fix --run <run-id> --task <TASK-ID> [--id <CHECK-ID>] [--at <file#symbol>] [--commit <sha>]
 //                               [--created <file#symbol>]... [--changed <file#symbol>]...
 //                               [--renamed <old#sym=new#sym>]...
@@ -30,6 +32,12 @@
 //   - "task" ties the finding to its task in this run. record-fix then finds the finding by run and task, so a
 //     fix reaches its finding even when it is described with a different name, file or checklist ID.
 // --lenient turns the refusals back into warnings. It exists for a finding about a file that is gone, and for tests.
+//
+// Nothing is dropped. A finding an earlier run reported, that has no recorded fix and that this run's own look
+// did not find, is carried: record-run lists it, and the run re-checks it by name and records the result with
+// resolve-carried ({ "id", "file", "symbol", "result": "still-there" | "fixed" | "wrong" | "closed", "note",
+// "task", "commit", "now": { "file", "symbol" } }). From that the script works out the repeat rate: of the
+// known problems still in the code, the share this run found by itself.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -273,6 +281,12 @@ function classify(data, raw, previous) {
   } else if (entry.status === 'settled' || entry.status === 'accepted') {
     row.label = entry.status;
     row.note = entry.note;
+  } else if (entry.status === 'refuted' || entry.status === 'closed') {
+    // An earlier run re-checked this and judged it wrong, or closed it. Found again, so it is open, and says why it was set aside.
+    row.label = entry.status === 'refuted' ? 'refuted-before' : 'closed-before';
+    row.note = entry.resolution && entry.resolution.note;
+    row.judgedIn = entry.resolution && entry.resolution.run;
+    entry.status = 'open';
   } else {
     row.label = entry.runs.some((r) => r.found) ? 'still-open' : 'new';
   }
@@ -367,16 +381,113 @@ function recordRun() {
     };
   }
 
-  data.runs.push({ run, commit, findings: findings.length });
-  save(data);
   const count = (label) => report.filter((r) => r.label === label).length;
-  const labels = ['circle', 'came-back', 'follows-fix', 'still-open', 'new', 'first-run', 'settled', 'accepted', 'fixed', 'gone', 'not-compared'];
+  const labels = ['circle', 'came-back', 'follows-fix', 'still-open', 'new', 'first-run', 'settled', 'accepted', 'refuted-before', 'closed-before', 'fixed', 'gone', 'not-compared'];
+  const carried = carriedEntries(data);
+  data.runs.push({ run, commit, findings: findings.length, refound: count('still-open'), carry: { listed: carried.length, stillThere: 0, fixed: 0, wrong: 0, closed: 0 } });
+  save(data);
   const warnings = nonCanonicalIds.size
     ? [`non-canonical checklist ID(s): ${[...nonCanonicalIds].join(', ')}: record one canonical ID per finding so cross-run matching works reliably`]
     : [];
   const untasked = report.filter((r) => r.label && !r.task && !['fixed', 'gone', 'not-compared'].includes(r.label)).length;
   if (untasked) warnings.push(`${untasked} finding(s) have no "task": a fix can reach those only by matching their location`);
-  process.stdout.write(`${JSON.stringify({ run, commit, comparedWith: previous ? previous.run : null, counts: Object.fromEntries(labels.map((l) => [l, count(l)])), findings: report, ...(advisoryReport ? { advisoryCounts, advisories: advisoryReport } : {}), ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ run, commit, comparedWith: previous ? previous.run : null, counts: Object.fromEntries(labels.map((l) => [l, count(l)])), findings: report, carry: { count: carried.length, findings: carried.map(describeCarried) }, ...(advisoryReport ? { advisoryCounts, advisories: advisoryReport } : {}), ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
+}
+
+// ---- carrying findings forward: nothing an earlier run reported is dropped without a result ----
+const CARRY_RESULTS = ['still-there', 'fixed', 'wrong', 'closed'];
+const carriedEntries = (data) => data.entries.filter((e) => e.status === 'gone' || e.status === 'not-compared');
+function describeCarried(entry) {
+  const found = (entry.runs || []).filter((r) => r.found);
+  return {
+    id: entry.id,
+    at: showLoc({ file: entry.file, symbol: entry.symbol }),
+    lastFound: found.length ? found[found.length - 1].run : undefined,
+    ...(entry.tasks && entry.tasks.length ? { tasks: entry.tasks.map((t) => `${t.run}/${t.task}`) } : {}),
+    ...(entry.status === 'not-compared' ? { fileMissing: true } : {}),
+  };
+}
+// Of the known problems still in the code, the share this run found by itself.
+function carrySummary(data, record) {
+  const carry = record.carry || { listed: 0, stillThere: 0, fixed: 0, wrong: 0, closed: 0 };
+  const unresolved = carriedEntries(data);
+  const refound = record.refound || 0;
+  const known = refound + carry.stillThere;
+  return {
+    run: record.run,
+    carried: { ...carry, unresolved: unresolved.length },
+    complete: unresolved.length === 0,
+    repeat: { foundAgainByThisRun: refound, missedButStillThere: carry.stillThere, rate: known ? Math.round((refound / known) * 100) / 100 : null },
+    ...(unresolved.length ? { unresolved: unresolved.map(describeCarried) } : {}),
+  };
+}
+function runRecord(data, run) {
+  const record = data.runs.find((r) => r.run === run);
+  if (!record) fail(`run "${run}" is not recorded yet; record it first with record-run, after the challenge`);
+  record.carry ||= { listed: 0, stillThere: 0, fixed: 0, wrong: 0, closed: 0 };
+  return record;
+}
+function carry() {
+  const data = load();
+  process.stdout.write(`${JSON.stringify(carrySummary(data, runRecord(data, one('run'))), null, 2)}\n`);
+}
+function resolveCarried() {
+  const run = one('run');
+  const data = load();
+  const record = runRecord(data, run);
+  const results = readArray(one('results'), 'results');
+  // Check everything first, so a bad list records nothing.
+  const problems = [];
+  const todo = [];
+  results.forEach((raw, i) => {
+    if (!raw || !raw.id || !raw.file) { problems.push(`item ${i + 1}: needs an "id" and a "file"`); return; }
+    const loc = parseLoc(raw.symbol ? `${raw.file}#${raw.symbol}` : raw.file);
+    const name = `${raw.id} ${showLoc(loc)}`;
+    const entry = findEntry(data, raw.id, loc);
+    if (!entry) { problems.push(`${name}: no such finding is recorded`); return; }
+    if (entry.resolution && entry.resolution.run === run && entry.status !== 'gone' && entry.status !== 'not-compared') { todo.push({ entry, raw, loc, done: true }); return; }
+    if (entry.status !== 'gone' && entry.status !== 'not-compared') { problems.push(`${name}: is not a carried finding (its status is ${entry.status})`); return; }
+    if (!CARRY_RESULTS.includes(raw.result)) { problems.push(`${name}: "result" must be one of ${CARRY_RESULTS.join(', ')}`); return; }
+    if ((raw.result === 'wrong' || raw.result === 'closed' || raw.result === 'fixed') && !raw.note) problems.push(`${name}: a "${raw.result}" result needs a "note" saying what shows it`);
+    if (raw.result === 'still-there') {
+      if (!raw.task) problems.push(`${name}: a finding that is still there needs the "task" it becomes in this run`);
+      const now = raw.now && raw.now.file ? parseLoc(raw.now.symbol ? `${raw.now.file}#${raw.now.symbol}` : raw.now.file) : loc;
+      const anchor = opts.lenient ? null : anchorProblem(now);
+      if (anchor) problems.push(`${name}: ${anchor}${raw.now ? '' : '; if it moved, give its place now in "now"'}`);
+      todo.push({ entry, raw, loc, now });
+    } else {
+      todo.push({ entry, raw, loc });
+    }
+  });
+  if (problems.length) fail(`${problems.length} problem(s) in the results; nothing was recorded. Fix the list and run again.\n${problems.slice(0, 25).map((line) => `  - ${line}`).join('\n')}`);
+  const report = [];
+  for (const { entry, raw, loc, now, done } of todo) {
+    const row = { id: raw.id, at: showLoc(loc) };
+    if (done) { row.result = 'already-resolved'; report.push(row); continue; }
+    entry.resolution = { run, result: raw.result, ...(raw.note ? { note: String(raw.note) } : {}), ...(raw.commit ? { commit: String(raw.commit) } : {}) };
+    if (raw.result === 'still-there') {
+      if (now && !sameLoc(now, { file: entry.file, symbol: entry.symbol })) moveEntry(entry, now);
+      entry.status = 'open';
+      const seenInRun = entry.runs.find((r) => r.run === run);
+      if (seenInRun) { seenInRun.found = true; seenInRun.carried = true; } else entry.runs.push({ run, found: true, carried: true });
+      linkTask(entry, run, { task: raw.task, source: 'carried' }, row);
+      row.at = showLoc({ file: entry.file, symbol: entry.symbol });
+      record.carry.stillThere += 1;
+    } else if (raw.result === 'fixed') {
+      entry.status = 'fixed';
+      record.carry.fixed += 1;
+    } else if (raw.result === 'wrong') {
+      entry.status = 'refuted';
+      record.carry.wrong += 1;
+    } else {
+      entry.status = 'closed';
+      record.carry.closed += 1;
+    }
+    row.result = raw.result;
+    report.push(row);
+  }
+  save(data);
+  process.stdout.write(`${JSON.stringify({ ...carrySummary(data, record), results: report }, null, 2)}\n`);
 }
 
 // Findings confirmed after the run was recorded: from an outside review, a decision, or work on a fix.
@@ -553,6 +664,8 @@ else if (command === 'set-status') setStatus();
 else if (command === 'set-advisory') setAdvisory();
 else if (command === 'lookup') lookup();
 else if (command === 'add-finding') addFindings();
+else if (command === 'carry') carry();
+else if (command === 'resolve-carried') resolveCarried();
 else if (command === 'label') {
   const run = one('run', false);
   const task = one('task');
@@ -560,4 +673,4 @@ else if (command === 'label') {
   if (linked.length) process.stdout.write(`${linked.map((e) => trailer(run, task, e.id, { file: e.file, symbol: e.symbol })).join('\n')}\n`);
   else process.stdout.write(`${trailer(run, task, one('id'), parseLoc(one('at')))}\n`);
 }
-else fail('use one of: record-run, add-finding, record-fix, set-status, set-advisory, lookup, label');
+else fail('use one of: record-run, add-finding, carry, resolve-carried, record-fix, set-status, set-advisory, lookup, label');

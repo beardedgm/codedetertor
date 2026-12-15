@@ -167,6 +167,7 @@ Every audit is a separate run in its own dated folder under `.audit/runs/`, so a
 
 - **Resuming.** Running `/codedetective` again continues an audit that hasn't finished, such as one that was interrupted or paused for a question. If that audit is more than 3 days old or the code has changed since it started, it asks whether to resume or start over.
 - **Starting fresh.** Once an audit is complete and nothing is left to fix, the next `/codedetective` starts a new one. If fixes are still open, it asks first instead of replacing your queue. `/codedetective new` starts a new one any time.
+- **Nothing is dropped.** Two audits of the same code do not find the same problems. So after its own look, each audit takes every finding an earlier run reported that was never fixed and that it did not find itself, re-checks it by name, and gives it a result: still there (it becomes a task again), fixed, wrong, or closed. It then reports its repeat rate: of the known problems still in the code, how many it found by itself. That number tells you how far to trust a clean result.
 - **Comparing.** After the audit and challenge finish, `scripts/history.mjs` compares findings against `.audit/history.json` across runs by checklist ID, the real function, route or test name from the code, and renames, and ties each fix to its finding by task (and recovers fixes from `Codedetective-Fix:` commit trailers if the file is lost): what was fixed, what is still open, what is new, what followed an earlier fix, anything that came back after being fixed, and any fixes going in circles (which stop for your decision instead of looping). It also counts how many independent runs noticed each Section 5 advisory note (sortable by recurrence, with optional muting via `set-advisory`) without ever blocking `Standard met`. Regressions are flagged and ranked first within their priority. Nothing is copied over: every finding is re-verified against today's code, and an earlier run never decides where a new one looks.
 - **Fixing.** Once the audit is finished, `plan` and `fix` work on its queue, even across several days. `status` works at any time.
 - **Older files.** If `.audit/` holds files from before runs existed, they are moved into a `legacy` run folder automatically before anything else happens.
@@ -249,7 +250,7 @@ Every report opens with a verdict:
 
 | Verdict | Meaning |
 |---|---|
-| **Audit in progress (Pass N of 4, or Challenge)** | The audit hasn't finished, so no other verdict applies yet. |
+| **Audit in progress (Pass N of 4, Challenge, or Carry-forward)** | The audit hasn't finished, so no other verdict applies yet. |
 | **Standard met** | Every applicable checklist item passed or doesn't apply, nothing went unchecked, no decisions are waiting on you, and nothing is left to fix. |
 | **Standard met, with gaps** | Nothing left to fix, but some items couldn't be checked, are suspected but not proven, or a decision is waiting on you. It lists exactly what stands between this and Standard met. |
 | **Fixes remaining** | Fixes remain, counted by priority. It also tells you when no P0 or P1 tasks remain, which is the first milestone. |

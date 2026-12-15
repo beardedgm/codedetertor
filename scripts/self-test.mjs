@@ -674,6 +674,74 @@ check('identity: a finding added after the run was recorded joins that run and c
   assert(label === 'Codedetective-Fix: r1/P2-01 ARCH-02 src/store.js#takeStored', `label by task printed: ${label}`);
 });
 
+// ---- history: carrying findings forward, so nothing an earlier run reported is dropped ----
+const resolve = (repo, id, tag, results) => hist(repo, ['resolve-carried', '--run', id, '--results', jsonFile(repo, `${id}-${tag}`, results)]);
+const A = { id: 'ARCH-02', file: 'src/store.js', symbol: 'takeStored' };
+const B = { id: 'SEC-18', file: 'src/store.js', symbol: 'putState' };
+const C = { id: 'ARCH-05', file: 'test/store.test.js', symbol: 'keeps the newest save' };
+
+check('carry: a finding the next run does not find is listed, and stays listed until it has a result', () => {
+  const repo = identityRepo('carry-list');
+  strictRun(repo, 'r1', [{ ...A, task: 'P2-01' }, { ...B, task: 'P2-02' }]);
+  const r2 = strictRun(repo, 'r2', [{ ...C, task: 'P2-01' }]);
+  assert(r2.code === 0 && r2.json.carry.count === 2 && r2.json.carry.findings.every((f) => f.lastFound === 'r1'), `the two unfound findings were not carried: ${r2.out}`);
+  assert(r2.json.carry.findings[0].tasks[0] === 'r1/P2-01', 'the carried finding does not name its earlier task');
+  const r3 = strictRun(repo, 'r3', [{ ...C, task: 'P2-01' }]);
+  assert(r3.json.carry.count === 2, `an unresolved finding was dropped by a later run: ${JSON.stringify(r3.json.carry)}`);
+  const state = hist(repo, ['carry', '--run', 'r3']).json;
+  assert(state.complete === false && state.carried.unresolved === 2 && state.unresolved.length === 2, `carry did not report them as unresolved: ${JSON.stringify(state)}`);
+});
+
+check('carry: still there becomes a task in this run; fixed and wrong are closed with a reason', () => {
+  const repo = identityRepo('carry-resolve');
+  strictRun(repo, 'r1', [{ ...A, task: 'P2-01' }, { ...B, task: 'P2-02' }, { ...C, task: 'P2-03' }]);
+  strictRun(repo, 'r2', []);
+  const out = resolve(repo, 'r2', 'res', [
+    { ...A, result: 'still-there', task: 'P2-11' },
+    { ...B, result: 'fixed', note: 'putState now takes the version and rejects a stale one', commit: 'abc1234' },
+    { ...C, result: 'wrong', note: 'the test does assert the saved value, two lines below' },
+  ]);
+  assert(out.code === 0 && out.json.complete === true && out.json.carried.stillThere === 1 && out.json.carried.fixed === 1 && out.json.carried.wrong === 1, `results were not recorded: ${out.out}`);
+  assert(statusAt(repo, 'src/store.js#takeStored') === 'open' && statusAt(repo, 'src/store.js#putState') === 'fixed', 'statuses are wrong after resolving');
+  const fix = hist(repo, ['record-fix', '--run', 'r2', '--task', 'P2-11']);
+  assert(fix.code === 0 && fix.json.linkedBy === 'task' && fix.json.recorded.at.symbol === 'takeStored', `the carried task could not be fixed by task: ${fix.out}`);
+  const again = resolve(repo, 'r2', 'res2', [{ ...B, result: 'fixed', note: 'same' }]);
+  assert(again.code === 0 && again.json.results[0].result === 'already-resolved' && again.json.carried.fixed === 1, `resolving twice counted twice: ${again.out}`);
+  const r3 = strictRun(repo, 'r3', [{ ...B, task: 'P2-01' }, { ...C, task: 'P2-02' }]);
+  assert(labelOf(r3.json, 'SEC-18') === 'came-back', `a finding closed as fixed and found again was not a comeback: ${r3.out}`);
+  const c = r3.json.findings.find((f) => f.id === 'ARCH-05');
+  assert(c.label === 'refuted-before' && c.note.includes('two lines below') && c.judgedIn === 'r2', `a finding judged wrong and found again did not say so: ${JSON.stringify(c)}`);
+});
+
+check('carry: the repeat rate is the share of known open problems the run found by itself', () => {
+  const repo = identityRepo('carry-rate');
+  strictRun(repo, 'r1', [{ ...A, task: 'P2-01' }, { ...B, task: 'P2-02' }, { ...C, task: 'P2-03' }]);
+  const r2 = strictRun(repo, 'r2', [{ ...A, task: 'P2-01' }]);
+  assert(labelOf(r2.json, 'ARCH-02') === 'still-open' && r2.json.carry.count === 2, `expected one found again and two carried: ${r2.out}`);
+  const out = resolve(repo, 'r2', 'res', [{ ...B, result: 'still-there', task: 'P2-02' }, { ...C, result: 'closed', note: 'the test file was replaced by a new suite' }]);
+  const repeat = out.json.repeat;
+  assert(repeat.foundAgainByThisRun === 1 && repeat.missedButStillThere === 1 && repeat.rate === 0.5, `repeat rate is wrong: ${JSON.stringify(repeat)}`);
+  assert(hist(repo, ['carry', '--run', 'r2']).json.repeat.rate === 0.5, 'carry does not report the same repeat rate');
+});
+
+check('carry: a bad result list records nothing', () => {
+  const repo = identityRepo('carry-bad');
+  strictRun(repo, 'r1', [{ ...A, task: 'P2-01' }, { ...B, task: 'P2-02' }]);
+  strictRun(repo, 'r2', []);
+  const before = fs.readFileSync(path.join(repo, '.audit', 'history.json'), 'utf8');
+  const bad = resolve(repo, 'r2', 'bad', [
+    { ...A, result: 'still-there' },
+    { ...B, result: 'wrong' },
+    { id: 'PERF-03', file: 'src/store.js', symbol: 'takeStored', result: 'fixed', note: 'x' },
+  ]);
+  assert(bad.code === 2 && bad.out.includes('needs the "task"') && bad.out.includes('needs a "note"') && bad.out.includes('no such finding'), `a bad list was accepted: ${bad.out}`);
+  assert(fs.readFileSync(path.join(repo, '.audit', 'history.json'), 'utf8') === before, 'a refused list changed the history');
+  const madeUp = resolve(repo, 'r2', 'moved', [{ ...A, result: 'still-there', task: 'P2-05', now: { file: 'src/store.js', symbol: 'the stored map race' } }]);
+  assert(madeUp.code === 2 && madeUp.out.includes('is not in the file'), `a made-up place was accepted: ${madeUp.out}`);
+  const moved = resolve(repo, 'r2', 'moved2', [{ ...A, result: 'still-there', task: 'P2-05', now: { file: 'src/store.js', symbol: 'saves.flush' } }]);
+  assert(moved.code === 0 && moved.json.results[0].at === 'src/store.js#saves.flush' && statusAt(repo, 'src/store.js#saves.flush') === 'open', `a moved finding was not followed: ${moved.out}`);
+});
+
 const failed = results.filter(([, status]) => status.startsWith('FAILED'));
 for (const [name, status] of results) process.stdout.write(`${status === 'ok' ? 'ok     ' : status === 'skipped' ? 'skipped' : 'FAILED '} ${name}${status.startsWith('FAILED') ? `\n        ${status.slice(8)}` : ''}\n`);
 process.stdout.write(`\n${results.length - failed.length} of ${results.length} checks passed${results.some(([, s]) => s === 'skipped') ? ' (skipped checks need a tool that is not installed here)' : ''}.\n`);

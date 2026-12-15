@@ -6,6 +6,7 @@
 - Blind audit rule
 - A finding's identity
 - After the challenge: recording a run
+- Carrying findings forward
 - Findings added after the run was recorded
 - Advisory note recurrence and muting
 - Planning: checking history before changing code
@@ -54,7 +55,42 @@ Use its JSON output to write Section 6 ("Since Last Audit") in `code-health-repo
 | `new` / `first-run` | Not seen in earlier runs (or the first recorded run). |
 | `fixed` | Recorded fixed earlier and not found in this run. |
 | `settled` / `accepted` | Recorded as settled or accepted in `.audit/history.json`. Still verify against today's code under "Earlier decisions are re-evaluated" in `SKILL.md`; if the reason no longer holds, raise it to Decisions Needed. |
-| `gone` / `not-compared` | Previously open, not found this time with no recorded fix (`gone` if the file still exists; `not-compared` if the file disappeared with no git rename). |
+| `refuted-before` / `closed-before` | An earlier run re-checked this by name and judged it wrong, or closed it (`note` and `judgedIn` say why and when), and this run found it again. It is open. Check the earlier reason against today's code before queuing it; if the reason still holds, it is a false positive again. |
+| `gone` / `not-compared` | Reported by an earlier run, no fix recorded, and not found by this run's own look (`not-compared` when its file is no longer there). These are **carried**: see "Carrying findings forward". They are never dropped. |
+
+## Carrying findings forward
+
+Two audits of the same code do not find the same problems. Without this step, a finding one run reported and the next run happened not to notice would vanish with no fix and no decision. Nothing is dropped: every such finding is re-checked by name, and gets a result.
+
+**When.** Straight after `record-run`, so after this run's own look and its challenge are finished. Never earlier: the carried list must not steer where the audit looks. The run is not complete, and the report is not presented, until every carried finding has a result.
+
+**What is carried.** `record-run` prints them under `carry`: every finding that an earlier run reported, that has no recorded fix, and that this run did not find by itself. `tasks` names the run and task that first described it, so read the claim from that run's report (this is the one time an earlier report is opened, and only for the listed tasks). `node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" carry --run <run-id>` prints the ones still without a result.
+
+**Re-check each one against the code as it stands now**, with fresh read-only subagents by area when the list is long. Never sample, and never give a result without reading the code. Each gets exactly one result:
+
+| Result | When | What it needs |
+|---|---|---|
+| `still-there` | The problem is in today's code. Prove it under the Confirmed tier's rules, with the verifier for a security finding or a P0 or P1. | `task`: the task it becomes in this run, with `SOURCE: carried (from <run>/<TASK-ID>)` and the line "Not found by this run's own look". Give `now` with its file and symbol if it moved. Judge its priority against today's code. |
+| `fixed` | The code now prevents it. | `note`: what prevents it, and `commit` when known. |
+| `wrong` | The earlier finding was mistaken. | `note`: what shows that. If the reason would recur, add it to `.audit/false-positives.md`. |
+| `closed` | The code it was about is gone or replaced, or it is a P2 below today's materiality floor (then record it as an advisory note). | `note`: which, and why. For a missing file, look for where the code went before closing. |
+
+Write the results to `.audit/runs/<run-id>/scratch/carried.json` and record them:
+
+```json
+[
+  { "id": "SEC-18", "file": "src/store.js", "symbol": "putState", "result": "still-there", "task": "P2-31" },
+  { "id": "ARCH-02", "file": "src/store.js", "symbol": "takeStored", "result": "fixed", "note": "takeStored now checks the version", "commit": "abc1234" }
+]
+```
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" resolve-carried --run <run-id> --results .audit/runs/<run-id>/scratch/carried.json
+```
+
+It checks the whole list first and records nothing if any item is wrong; correct it and run again. It can be run in batches, and repeating a result changes nothing.
+
+**The repeat rate.** The output's `repeat` says how many known, still-present problems this run found by itself (`foundAgainByThisRun`), how many it missed and only found by being pointed at them (`missedButStillThere`), and the rate between them. Report it as it is, in Section 6 and in the Progress section: "This run found 6 of 60 known open problems by itself (repeat rate 10%)". A low rate is not a failure to hide. It tells the developer how much of what is in the code one audit sees, and so how far a clean result can be trusted.
 
 ## Findings added after the run was recorded
 
