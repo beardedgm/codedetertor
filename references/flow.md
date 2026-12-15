@@ -41,18 +41,18 @@ Rules that hold across stages:
 
 Keep the developer oriented throughout the whole lifecycle so remediation never feels disconnected from the audit:
 
-- **Stage Progress Banner (at every stop in Stages 2–9, and on `resume` or `status`).** Open the message with the 2-line banner (`[✓]` done or skipped, `[●]` current with running tally when applicable, `[○]` upcoming):
+- **Stage Progress Banner (at every stop in Stages 2 to 9, and on `resume` or `status`).** Open the message with the 2-line banner (`[✓]` done or skipped, `[●]` current with running tally when applicable, `[○]` upcoming):
   ```text
   Run <run-id> · Stage <N> of 9 (<Stage Name>)
   [✓ Audit] → [✓ Report] → [✓ Decisions] → [✓ Plan P0/P1] → [● Fix P0/P1 (2/3)] → [○ P2 Re-check] → [○ Plan P2] → [○ Fix P2] → [○ Closeout]
   ```
 - **Non-blocking progress pulses during work.**
-  - During **Stage 1 (Audit)**: emit a single non-blocking 1-line pulse after Phase 0, each Pass 1–4, and the Challenge (for example `[Stage 1/9 · Audit] Pass 2 ✓ (184 files examined, 1 P1, 3 P2 so far)`), without pausing or asking for input.
-  - During **Stages 5 and 8 (`fix all` / `fix batch`)**: prefix each unit's 1–2 line completion update with the stage and running count (for example `[Stage 5/9 · Fix P0/P1 · 2/3 done]` or `[Stage 8/9 · Fix P2 · Group 2/4 done]`).
+  - During **Stage 1 (Audit)**: emit a single non-blocking 1-line pulse after Phase 0, each of Passes 1 to 4, and the Challenge (for example `[Stage 1/9 · Audit] Pass 2 ✓ (184 files examined, 1 P1, 3 P2 so far)`), without pausing or asking for input.
+  - During **Stages 5 and 8 (`fix all` / `fix batch`)**: prefix each unit's 1 to 2 line completion update with the stage and running count (for example `[Stage 5/9 · Fix P0/P1 · 2/3 done]` or `[Stage 8/9 · Fix P2 · Group 2/4 done]`).
 - **Structured stage reports (`references/report-template.md`).**
   - **Stage 5 end: P0/P1 Milestone Report.** Confirm all P0/P1 tasks are done, give the verdict as it now stands ("All P0 and P1 findings fixed", waiting for a confirming audit), list P0/P1 PRs (open or merged), show baseline-to-current analyzer delta, name what still stands between the run and Standard met, and give the size of the P2 backlog (calling out any multi-run `still-open` items) plus open Decisions.
-  - **Stage 6 → 7 transition — P2 Re-check Delta:** Open the P2 group plan with exact re-check counts (`still valid`, `changed`, `resolved by earlier work`, `no longer applies`) and flag any P2s carried `still-open` across multiple runs.
-  - **Stage 9 — Run Closeout Report + Optional Section 5 Advisory Spotlight:** Append `## 13. Run Closeout` to the report file and present the Run Closeout Report (before-vs-after scorecard, merged PR ledger, remaining gaps between here and `Standard met`, and why `/codedetective new` confirms the standard). Include an **Optional Section 5 Advisory Spotlight** showing up to **3–5 unmuted advisories** that qualify via cross-run recurrence (`Seen ≥ 2×`) or concrete new leverage revealed by this run's fixes. **Zero minimum:** never pad a quota or invent items; if none qualify, state that cleanly. Spotlight items never auto-queue—the developer chooses in the Stage 9 question whether to confirm with `/codedetective new`, promote picked items into P2 (returning to Stage 7 to plan them) or mute intentional ones via `history.mjs set-advisory --status muted`, or stop.
+  - **Stage 6 → 7 transition: P2 Re-check Delta.** Open the P2 group plan with exact re-check counts (`still valid`, `changed`, `resolved by earlier work`, `no longer applies`) and flag any P2s carried `still-open` across multiple runs.
+  - **Stage 9: Run Closeout Report + Optional Section 5 Advisory Spotlight.** Append `## 13. Run Closeout` to the report file and present the Run Closeout Report (before-vs-after scorecard, merged PR ledger, remaining gaps between here and `Standard met`, and why `/codedetective new` confirms the standard). Include an **Optional Section 5 Advisory Spotlight** showing up to **3 to 5 unmuted advisories** that qualify via cross-run recurrence (`Seen ≥ 2×`) or concrete new leverage revealed by this run's fixes. **Zero minimum:** never pad a quota or invent items; if none qualify, state that cleanly. Spotlight items never auto-queue; the developer chooses in the Stage 9 question whether to confirm with `/codedetective new`, promote picked items into P2 (returning to Stage 7 to plan them) or mute intentional ones via `history.mjs set-advisory --status muted`, or stop.
 
 ## How to ask
 
