@@ -36,7 +36,7 @@ How to take findings from somewhere else (another reviewer, another AI's adversa
 
 ## Then
 
-- Update Checklist Coverage, the queue and the verdict. A complete run whose queue gains a task becomes **Fixes remaining**; a claim left Probable, Unverified or Decision Needed makes the best verdict **Standard met, with gaps**.
+- Update Checklist Coverage, the queue and the verdict. A complete run whose queue gains a P0 or P1 task becomes **Fixes remaining**; a P2 task joins the backlog and changes only its count; a claim left Unverified, Decision Needed, or Probable at a level that could be P0 or P1 makes the best verdict **Standard met, with gaps**.
 - Record every task the review added with `scripts/history.mjs add-finding` (`references/history.md`), so its fix can be tied to it.
 - Write the External Review section (format in `references/report-template.md`) and add a Progress line.
 - Show the result in the conversation: counts by result, every Confirmed claim with what is wrong and the evidence, every claim missed by the audit, and what was refuted and why. Never cut it to highlights.

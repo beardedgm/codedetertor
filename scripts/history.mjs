@@ -14,6 +14,7 @@
 //   node history.mjs add-finding --run <run-id> --findings <file.json>
 //   node history.mjs carry --run <run-id>
 //   node history.mjs resolve-carried --run <run-id> --results <file.json>
+//   node history.mjs trust --run <run-id> [--second-look self]
 //   node history.mjs record-fix --run <run-id> --task <TASK-ID> [--id <CHECK-ID>] [--at <file#symbol>] [--commit <sha>]
 //                               [--created <file#symbol>]... [--changed <file#symbol>]...
 //                               [--renamed <old#sym=new#sym>]...
@@ -24,7 +25,8 @@
 //
 // <file.json> is an array of { "id": "QUAL-02", "file": "src/a.js", "symbol": "helper", "task": "P2-07" }, one per
 // finding (or advisory note) this run verified on its own. Output is JSON on stdout. It reads git and writes only
-// .audit/history.json.
+// .audit/history.json. A finding the challenge reported also carries "challenge": "only" when the first look had
+// missed it, or "also" when the first look had found it too.
 //
 // A finding's identity has to be the same every time it is written down, so two rules are enforced:
 //   - "symbol" is a name that is really in the file (a function, route, test title or key), never a label made
@@ -38,6 +40,10 @@
 // resolve-carried ({ "id", "file", "symbol", "result": "still-there" | "fixed" | "wrong" | "closed", "note",
 // "task", "commit", "now": { "file", "symbol" } }). From that the script works out the repeat rate: of the
 // known problems still in the code, the share this run found by itself.
+//
+// trust prints how far a run's result can be trusted, as numbers and as sentences to copy into the report: what
+// the first look and the challenge each found and how much they overlapped, the repeat rate, an estimate of what
+// is probably still unfound, and the P2 backlog against earlier audits. It writes nothing.
 
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -91,6 +97,13 @@ function covers(place, loc, created) {
 
 // ---- identity: what a finding has to look like so that it is written the same way every time ----
 const CANON_ID = /^[A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const PRIORITIES = ['P0', 'P1', 'P2'];
+const CHALLENGE_MARKS = ['only', 'also'];
+// What a finding carries for one run besides its place: which look found it, and its priority when stated.
+const marks = (raw) => ({
+  ...(CHALLENGE_MARKS.includes(raw.challenge) ? { challenge: raw.challenge } : {}),
+  ...(PRIORITIES.includes(raw.priority) ? { priority: raw.priority } : {}),
+});
 // Why this place cannot be used as an anchor, or null when it can.
 function anchorProblem(loc) {
   const abs = path.join(root, loc.file);
@@ -118,6 +131,8 @@ function strictProblems(findings) {
     seenKeys.add(key);
     const anchor = anchorProblem(loc);
     if (anchor) problems.push(`${name}: ${anchor}`);
+    if (raw.challenge !== undefined && !CHALLENGE_MARKS.includes(raw.challenge)) problems.push(`${name}: "challenge" must be "only" (the first look missed it) or "also" (both looks found it); leave it out when the challenge did not report the finding`);
+    if (raw.priority !== undefined && !PRIORITIES.includes(raw.priority)) problems.push(`${name}: "priority" must be P0, P1 or P2`);
   });
   return problems;
 }
@@ -324,7 +339,7 @@ function recordRun() {
     if (/[\/,\s]/.test(raw.id)) nonCanonicalIds.add(raw.id);
     const { entry, row } = classify(data, raw, previous);
     linkTask(entry, run, raw, row);
-    entry.runs.push({ run, found: true });
+    entry.runs.push({ run, found: true, ...marks(raw) });
     seen.add(entry);
     report.push(row);
   }
@@ -490,6 +505,93 @@ function resolveCarried() {
   process.stdout.write(`${JSON.stringify({ ...carrySummary(data, record), results: report }, null, 2)}\n`);
 }
 
+// ---- how far to trust a run: the two looks, the repeat rate, what is probably unfound, and the P2 backlog ----
+const plural = (n, one, more) => `${n} ${n === 1 ? one : more}`;
+const priorityOfTask = (task) => (/^(P[0-2])-/.exec(String(task || '')) || [])[1] || null;
+// A run's findings: every entry found in it, with the priority stated for it or read from its task ID.
+function findingsOf(data, run) {
+  const out = [];
+  for (const entry of data.entries) {
+    const row = (entry.runs || []).find((r) => r.run === run && r.found);
+    if (!row) continue;
+    const fromTasks = (entry.tasks || []).filter((t) => t.run === run).map((t) => priorityOfTask(t.task)).filter(Boolean).sort();
+    out.push({ entry, row, priority: row.priority || fromTasks[0] || null });
+  }
+  return out;
+}
+// What each look found among findings both could have found.
+function looks(list) {
+  const first = list.filter((x) => x.row.challenge !== 'only').length;
+  const both = list.filter((x) => x.row.challenge === 'also').length;
+  const second = list.filter((x) => x.row.challenge).length;
+  return { first, second, both, missedByFirst: second - both };
+}
+// Two-sample capture-recapture, in Chapman's form: total = (n1 + 1)(n2 + 1) / (m + 1) - 1.
+function estimateUnfound({ first, second, both }) {
+  const found = first + second - both;
+  if (!first || !second) return { basis: 'none', found, why: !first && !second ? 'neither look found a problem' : !second ? 'the second look confirmed no problem' : 'the first look found no problem of this kind' };
+  if (!both) return { basis: 'none', found, why: 'the two looks found no problem in common' };
+  const total = ((first + 1) * (second + 1)) / (both + 1) - 1;
+  const sd = Math.sqrt(((first + 1) * (second + 1) * (first - both) * (second - both)) / ((both + 1) ** 2 * (both + 2)));
+  const beyond = (value) => Math.max(0, Math.round(value - found));
+  return {
+    basis: both >= 7 ? 'fair' : 'weak',
+    found,
+    total: Math.round(total * 10) / 10,
+    unfound: beyond(total),
+    low: beyond(total - 1.96 * sd),
+    high: beyond(total + 1.96 * sd),
+    foundShare: Math.round((found / total) * 100) / 100,
+  };
+}
+function trust() {
+  const run = one('run');
+  const data = load();
+  const record = runRecord(data, run);
+  const selfLook = one('second-look', false) === 'self';
+  const all = findingsOf(data, run);
+  // This run's own look: not carried in by name, and not added after the run was recorded.
+  const own = all.filter((x) => !x.row.carried && !x.row.added);
+  // Pass 4 quality items rest on tool output and are not part of the challenge, so they stay out of the comparison.
+  const comparable = own.filter((x) => x.row.challenge || !x.entry.id.startsWith('QUAL-'));
+  const both = looks(comparable);
+  const serious = looks(comparable.filter((x) => x.priority === 'P0' || x.priority === 'P1'));
+  const unfound = estimateUnfound(both);
+  const summary = carrySummary(data, record);
+  const repeat = summary.repeat;
+  const known = repeat.foundAgainByThisRun + repeat.missedButStillThere;
+  const count = (list, priority) => list.filter((x) => x.priority === priority).length;
+  const byPriority = { P0: count(all, 'P0'), P1: count(all, 'P1'), P2: count(all, 'P2'), notRecorded: count(all, null) };
+  const earlier = data.runs.slice(0, data.runs.indexOf(record)).slice(-5).map((r) => {
+    const then = findingsOf(data, r.run);
+    return { run: r.run, p2: then.some((x) => x.priority) || !then.length ? count(then, 'P2') : null };
+  });
+
+  const lines = [];
+  lines.push(`Two looks: the first look found ${plural(both.first, 'problem', 'problems')} of the kind both looks search for. The second look, the challenge, found ${both.second}: ${both.both} that the first look also found, and ${both.missedByFirst} that it had missed.${
+    serious.first + serious.second === 0 ? ' Neither look found a P0 or P1.' : ` Of the P0 and P1 problems, the first look found ${serious.first} and the second look found ${serious.second} (${serious.both} the same).`}`);
+  if (!summary.complete) lines.push(`Found again: not final. ${plural(summary.carried.unresolved, 'carried finding still has', 'carried findings still have')} no result.`);
+  else if (!known) lines.push('Found again: nothing to measure against. No problem reported by an earlier run was still open in the code.');
+  else lines.push(`Found again: this run found ${repeat.foundAgainByThisRun} of ${plural(known, 'known open problem', 'known open problems')} by itself (repeat rate ${Math.round(repeat.rate * 100)}%).${repeat.missedButStillThere ? ` The other ${repeat.missedButStillThere} ${repeat.missedButStillThere === 1 ? 'was' : 'were'} still in the code and ${repeat.missedButStillThere === 1 ? 'was' : 'were'} only found by re-checking by name.` : ''}`);
+  const sameAgent = selfLook ? ' The second look was made by the same agent, so the overlap is inflated and the real number is higher.' : '';
+  if (unfound.basis === 'none') {
+    lines.push(`Still unfound: no estimate, because ${unfound.why}. An estimate needs problems that both looks found.${unfound.why.includes('in common') ? ' With nothing in common between them, the number still unfound is probably large.' : ''}`);
+  } else {
+    lines.push(`Still unfound: about ${unfound.unfound} more of that kind (likely between ${unfound.low} and ${unfound.high}). The two looks together found ${unfound.found}, roughly ${Math.round(unfound.foundShare * 100)}% of what is estimated to be there. This is an estimate from how much the two looks overlapped, and it tends to run low.${
+      unfound.basis === 'weak' ? ` Only ${both.both} ${both.both === 1 ? 'was' : 'were'} found by both looks, so treat it as a rough guide.` : ''}${sameAgent}`);
+  }
+  const last = earlier[earlier.length - 1];
+  const against = !last ? ' There is no earlier audit to compare with.'
+    : last.p2 === null ? ` The audit before (${last.run}) did not record priorities, so there is nothing to compare with yet.`
+      : ` That is ${byPriority.P2 === last.p2 ? 'the same as' : byPriority.P2 < last.p2 ? `down from ${last.p2} in` : `up from ${last.p2} in`} the audit before (${last.run}).`;
+  const older = earlier.filter((r) => r.p2 !== null);
+  lines.push(`P2 backlog: ${plural(byPriority.P2, 'P2 finding', 'P2 findings')} recorded in this audit.${against}${older.length > 1 ? ` Earlier audits, oldest first: ${older.map((r) => r.p2).join(', ')}.` : ''}${byPriority.notRecorded ? ` ${plural(byPriority.notRecorded, 'finding has', 'findings have')} no priority recorded.` : ''}`);
+
+  const warnings = [];
+  if (own.length && !own.some((x) => x.row.challenge)) warnings.push('no finding of this run carries a "challenge" mark; if the challenge confirmed any problem, add the marks with add-finding and run trust again');
+  process.stdout.write(`${JSON.stringify({ run, complete: summary.complete, looks: { comparable: both, p0p1: serious }, repeat, unfound, backlog: { byPriority, earlier }, lines, ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
+}
+
 // Findings confirmed after the run was recorded: from an outside review, a decision, or work on a fix.
 function addFindings() {
   const run = one('run');
@@ -508,13 +610,15 @@ function addFindings() {
     if (existing && existing.runs.some((r) => r.run === run && r.found)) {
       const row = { id: raw.id, at: showLoc(loc), label: 'already-recorded', comebacks: existing.comebacks };
       linkTask(existing, run, raw, row);
+      // A mark left off when the run was recorded can be put right here.
+      Object.assign(existing.runs.find((r) => r.run === run && r.found), marks(raw));
       report.push(row);
       continue;
     }
     const { entry, row } = classify(data, raw, previous);
     linkTask(entry, run, raw, row);
     const record = entry.runs.find((r) => r.run === run);
-    if (record) record.found = true; else entry.runs.push({ run, found: true });
+    if (record) Object.assign(record, { found: true, added: true }, marks(raw)); else entry.runs.push({ run, found: true, added: true, ...marks(raw) });
     if (entry.status === 'gone' || entry.status === 'not-compared') entry.status = 'open';
     added += 1;
     report.push(row);
@@ -666,6 +770,7 @@ else if (command === 'lookup') lookup();
 else if (command === 'add-finding') addFindings();
 else if (command === 'carry') carry();
 else if (command === 'resolve-carried') resolveCarried();
+else if (command === 'trust') trust();
 else if (command === 'label') {
   const run = one('run', false);
   const task = one('task');
@@ -673,4 +778,4 @@ else if (command === 'label') {
   if (linked.length) process.stdout.write(`${linked.map((e) => trailer(run, task, e.id, { file: e.file, symbol: e.symbol })).join('\n')}\n`);
   else process.stdout.write(`${trailer(run, task, one('id'), parseLoc(one('at')))}\n`);
 }
-else fail('use one of: record-run, add-finding, carry, resolve-carried, record-fix, set-status, set-advisory, lookup, label');
+else fail('use one of: record-run, add-finding, carry, resolve-carried, trust, record-fix, set-status, set-advisory, lookup, label');

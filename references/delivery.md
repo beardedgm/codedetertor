@@ -86,7 +86,7 @@ After an earlier pull request merges, update any later open branch that was buil
 
 Only where the merged state itself matters:
 - **Before a confirming audit.** A new audit has to look at what is really on the default branch. If pull requests from this run are still open, say which, run a check point, and ask whether to wait or to start anyway.
-- **Before saying a run is finished.** Stage 9 needs every pull request merged, or closed by the developer's decision.
+- **Before saying a run is finished.** Stage 9 needs every pull request merged, or closed by the developer's decision. The same holds before the verdict says "All P0 and P1 findings fixed": until their pull requests are merged, it names the ones still open.
 - **Before the P2 re-check**, only as far as the code is concerned: the re-check has to see every P0 and P1 fix. If some of their pull requests are still open, do the re-check on a local branch made from the default branch with those branches merged in, push nothing, and say that this is what was checked.
 
 ## When delivery is set to ask
