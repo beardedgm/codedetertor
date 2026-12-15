@@ -253,6 +253,10 @@ Rows cover every gated checklist item, every non-advisory item of each loaded st
 | ARCH-05 | T1 | server tests (`npm test`) | Holds | `evidence/suppressions.json`: no skip or focus marker |
 | ARCH-05 | T3 | browser tests (`npm run e2e`) | Unverified | needs a running API; not run here |
 | ARCH-05 | C2 | CP-02 Campaign ownership check | Fails | P2-07: no test fails when the check is removed |
+| SEC-18 | W1 | CP-05 Save a campaign | Holds | conditional write on `version` (`server/src/campaigns/service.js` L88) |
+| SEC-18 | J1 | job: nightly storage recount (`server/src/jobs/recount.js#run`) | Fails | P1-03: no lease; two instances both run it |
+
+Under the table, one line for each kind of unit found by search, with the search and the count, for example "Locks and leases: each lock name passed to `withLease` (`server/src/lib/lease.js`): 4 found".
 
 A Passed row is a claim someone may try to break, so it carries its proof of pass: what was examined (the files or areas read, or the tool and its result) and the fact that makes the item pass. A row that says only "checked" or "nothing found" is not a pass; record it as Unverified with the reason.
 

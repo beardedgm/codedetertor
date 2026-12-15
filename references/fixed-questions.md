@@ -4,11 +4,14 @@ Most checklist items ask an open question: is this safe, is this tested, does th
 
 A checklist item marked as fixed questions is asked differently. It lists its questions and the units each is asked of. Every audit asks exactly those questions of exactly those units, so two audits give the same answers and call the same problem by the same name.
 
-Items asked this way so far: **ARCH-05** (`references/pass-3-architecture.md`).
+Items asked this way:
+- **ARCH-05** Test Integrity (`references/pass-3-architecture.md`)
+- **SEC-18** Concurrency & Consistency (`references/pass-1-security.md`)
 
 ## Contents
 - The rules
 - Critical paths
+- Units found by search
 - Recording the answers
 - What falls outside the questions
 
@@ -38,6 +41,15 @@ They are kept as a list in `.audit/context.md`, shared by every run (format in `
 - If a path's starting point has moved or been renamed, find where it went, update the row, and note the old place beside it.
 - If you believe a path is missing, or that a listed one no longer exists, propose the change as a Decision Needed. It takes effect when the developer agrees. A proposed path is not asked about until then.
 
+## Units found by search
+
+Some questions are asked of things the code itself lists: locks and leases, scheduled jobs and workers, and other kinds an item names. They need no list in `.audit/context.md`, because the same search finds the same units every time.
+
+- Find them in Phase 0 from the code that defines them: the scheduler's table, a worker's registration, each lock or lease by its name. A unit is the thing itself, counted once, however many places use it.
+- Write the search beside what it found, in the line under the report's Fixed Questions table (the pattern searched for, or the file read), so the next audit and the challenge repeat it and not a different one.
+- Every unit found is asked about. None is left out because it looks safe.
+- When it is unclear whether something is a unit of that kind, the item's own wording decides. When that does not settle it, propose it as a Decision Needed, like a critical path.
+
 ## Recording the answers
 
 Write every answer in the Fixed Questions table of the report's Checklist Coverage section (`references/report-template.md`): the item, the question, the unit, the answer and the evidence. A failed question also becomes a task like any other finding, with the question's code at the start of its title ("C2: no test fails when the campaign ownership check is removed").
@@ -46,8 +58,7 @@ In `findings.json` for `history.mjs record-run`, a failed question uses the item
 
 ## What falls outside the questions
 
-A reviewer reading the code will notice more than the questions ask. Those observations are worth writing down, and they are not findings against a fixed-question item.
+A reviewer reading the code will notice more than the questions ask. Those observations are worth writing down, and they are handled by how serious they are.
 
-- Record each as an advisory note in Section 5 under the item's ID, with its file and name, so the history counts how many audits have seen it (`references/history.md`). The developer may promote any of them into the queue.
-- It is never a task by itself, and it never changes the item's outcome.
-- The exception is something broken today: if the observation shows that the code under test fails right now, shown by running it or by a full trace, that failure is a finding against the checklist item the code fails, at that failure's priority.
+- **A proven P0 or P1 is always a finding.** Fixed questions never hide a serious problem. If the observation shows, by running the code or by a full trace, that something fails today with a P0 or P1 consequence, it is verified and queued like any other finding, under the checklist item whose subject it is.
+- **Anything less is an advisory note.** Record it in Section 5 under the item's ID, with its file and name, so the history counts how many audits have seen it (`references/history.md`). It is not a task, and it does not change the item's outcome. The developer may promote any of them into the queue.
