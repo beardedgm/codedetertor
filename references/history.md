@@ -59,7 +59,7 @@ Use its JSON output to write Section 6 ("Since Last Audit") in `code-health-repo
 | `still-open` | Found in an earlier run and still open. Keep in the queue and Section 6. |
 | `new` / `first-run` | Not seen in earlier runs (or the first recorded run). |
 | `fixed` | Recorded fixed earlier and not found in this run. |
-| `settled` / `accepted` | Recorded as settled or accepted in `.audit/history.json`. Still verify against today's code under "Earlier decisions are re-evaluated" in `SKILL.md`; if the reason no longer holds, raise it to Decisions Needed. |
+| `settled` / `accepted` | Recorded as settled or accepted in `.audit/history.json`. Still verify against today's code under "Earlier decisions are re-evaluated" in `references/decisions.md`; if the reason no longer holds, raise it to Decisions Needed. |
 | `refuted-before` / `closed-before` | An earlier run re-checked this by name and judged it wrong, or closed it (`note` and `judgedIn` say why and when), and this run found it again. It is open. Check the earlier reason against today's code before queuing it; if the reason still holds, it is a false positive again. |
 | `gone` / `not-compared` | Reported by an earlier run, no fix recorded, and not found by this run's own look (`not-compared` when its file is no longer there). These are **carried**: see "Carrying findings forward". They are never dropped. |
 
