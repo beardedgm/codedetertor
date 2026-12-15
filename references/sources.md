@@ -17,6 +17,10 @@ How to use it:
 | ISO/IEC 5055:2021 | Automated source code quality measures, developed by CISQ. It measures Security, Reliability, Performance Efficiency and Maintainability, each as a set of weaknesses, and every weakness is a CWE entry. | https://www.it-cisq.org/standards/code-quality-standards/ |
 | CWE | The Common Weakness Enumeration, MITRE's public catalog of software weaknesses. A tag `CWE-<n>` is at `https://cwe.mitre.org/data/definitions/<n>.html`. | https://cwe.mitre.org |
 
+**OWASP Top 10:2025 category names,** for the codes on the Pass 1 items (read from the list's introduction page on owasp.org in December 2026): A01 Broken Access Control; A02 Security Misconfiguration; A03 Software Supply Chain Failures; A04 Cryptographic Failures; A05 Injection; A06 Insecure Design; A07 Authentication Failures; A08 Software or Data Integrity Failures; A09 Security Logging & Alerting Failures; A10 Mishandling of Exceptional Conditions.
+
+Three codes are less obvious than the rest. SEC-13 (deleting data) carries A04 because that category's guidance is not to keep sensitive data that is no longer needed. SEC-16, SEC-18 and SEC-23 carry A06 because that category covers flaws in business logic and lists the weaknesses behind them (CWE-799 interaction frequency, CWE-362 race condition, CWE-602 client-side enforcement). SEC-17 and SEC-24 carry A08 because that category lists CWE-345, insufficient verification of data authenticity. The conditional AI items (SEC-20 to SEC-22) carry no Top 10 code: name the OWASP Top 10 for LLM Applications 2025 entry after looking it up.
+
 ## CWE entries used
 
 The "CISQ measure" column names the measure that lists the entry in CWE's public "CISQ Quality Measures (2020)" view (CWE-1305). CISQ's automated quality measures are what was published as ISO/IEC 5055:2021; the ISO text itself is sold, so this column goes by the public CWE view. A dash means the entry is in CWE but not in that view.

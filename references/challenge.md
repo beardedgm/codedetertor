@@ -12,7 +12,7 @@ Every audit ends with a challenge, after Pass 4 and before the report is shown. 
 
 ## What it covers
 
-- The high-impact checklist items of Passes 1, 2 and 3, and the stack reference items that belong with them: security boundaries, tenant isolation, data loss or corruption, fail-open error handling, concurrency races, resource leaks, and broken client/server contracts. For an item asked as fixed questions (`references/fixed-questions.md`), the challenge answers the same questions of the same units, except those that rest on tool output or a local run (T1 to T6 of ARCH-05), which it does not repeat. Leave out Pass 4 quality items (they rest on tool output), cosmetic or style nits, theoretical edge cases reachable only by a user crafting invalid input against their own local state with no security or stability consequence, and requests to add extra assertions to already-passing non-flaky tests.
+- The high-impact checklist items of Passes 1, 2 and 3, and the stack reference items that belong with them: security boundaries, tenant isolation, data loss or corruption, fail-open error handling, concurrency races, resource leaks, and broken client/server contracts. For an item asked as fixed questions (`references/fixed-questions.md`), the challenge answers the same questions of the same units, except the ones asked of a test suite as a whole (T1 to T6 of ARCH-05), which the first look answers once from the tools, the configuration and its runs. Leave out Pass 4 quality items (they rest on tool output), cosmetic or style nits, theoretical edge cases reachable only by a user crafting invalid input against their own local state with no security or stability consequence, and requests to add extra assertions to already-passing non-flaky tests.
 - Every area in the file inventory that holds source code. An area these passes cannot apply to (static assets, documentation) is skipped, and the reason is recorded.
 - All of each area's files. Never a sample, and never only the areas where the first look found problems.
 
@@ -54,7 +54,7 @@ step that would settle it.
 
 The reference files mark some checklist items as fixed questions. For each critical path and each
 other unit listed above, answer every question those items ask of it: Holds or Fails, with the
-lines that show it. Leave out the questions that need a tool or a test run (T1 to T6). About a
+lines that show it. Leave out the questions asked of a test suite as a whole (T1 to T6). About a
 critical path's tests, answer the two the item asks and nothing more: which test exercises it, by
 file and name, and which assertion would fail if the path broke in the way described, by file and
 line. If you find a unit of a listed kind that is not in the list above, name it.
@@ -73,7 +73,8 @@ A challenger's claim is a lead, never a fact, exactly like a claim from an outsi
 
 | Result | What to do |
 |---|---|
-| **Already in the report** | The same checklist item at the same place, or the same root cause. Note on that task that the challenge also found it. No new task. |
+| **Already in the report** | The same checklist item at the same place, or the same root cause. Note on that task that the challenge also found it. No new task. A second problem at the same item and place is added to that task's description; it is not a miss. |
+| **In the report, but rated lower** | The first look had it as a lower priority or as a note, and the claim is more serious. Verify the more serious claim like any other. If it holds, the task takes the proven priority and is marked **Under-rated by the first look**. Mark the finding `"also"`, and add one sentence under the trust lines saying how many P0 or P1 findings the first look had rated lower, because the lines count them as found by it. |
 | **Confirmed, and the first look missed it** | Verify it yourself under the Confirmed tier's rules and the P2 materiality floor (`references/audit.md`), with the verifier returning an unqualified `Survives` for any security finding or P0 or P1 task. Add a task with `SOURCE: challenge (<area>, CH-NN)` and mark it **Missed by the first look**, naming the pass and checklist item that should have caught it. A P2 that the challenge alone reported is one look: it is held for a second look unless an earlier audit saw it ("A P2 needs two looks" in `references/audit.md`), and it is still counted as missed by the first look. If that item had a Passed row or a Verified Safeguard, the row becomes a Finding. |
 | **Refuted** | Record what disproved it, and add that to the item's proof of pass: a pass that survived an attack is a stronger pass. If the reason would recur, add it to `.audit/false-positives.md`. |
 | **Advisory only** | A claim below the P2 materiality floor or a verifier verdict that stays `Partial` after narrowing. Record it in section 5 (Advisory Notes) without adding a task to the queue. |
@@ -91,7 +92,7 @@ A challenger's claim is a lead, never a fact, exactly like a claim from an outsi
 - Write the Challenge section of the report (format in `references/report-template.md`): one row per area, then every claim with its result.
 - Fill in the `Challenge:` line in the Progress section.
 - Update the queue, Checklist Coverage and the verdict. Then carry on to the end of the audit: the "Since last audit" comparison and the full report, which now includes what the challenge found.
-- When the run's findings are written for `history.mjs record-run`, mark each one the challenge reported: `"challenge": "only"` for a problem the first look had missed, `"challenge": "also"` for one that was already in the report. Mark a finding shown by a tool or a local run `"challenge": "out"`, because the challenge does not repeat those. Count a finding once, however many claims pointed at it. These marks are how the report measures what the second look added and estimates what both looks missed (`references/history.md`).
+- When the run's findings are written for `history.mjs record-run`, mark each one the challenge reported: `"challenge": "only"` for a problem the first look had missed, `"challenge": "also"` for one that was already in the report. Mark `"challenge": "out"` only on a finding the challenge was never asked for: one that rests on an analyzer's output or on running the project's own tests (a lint or type error, an unused export), a failure of T1 to T6 however it was answered, or a Pass 4 quality item. Any other finding is never `out`, even when a run also proves it. Count a finding once, however many claims pointed at it. These marks are how the report measures what the second look added and estimates what both looks missed (`references/history.md`).
 - In the report shown to the developer, say how many areas were challenged, how many claims came back, and how many proven problems the first look had missed, and mark each task that came from the challenge.
 
 ## When no separate reviewer is available
@@ -99,6 +100,7 @@ A challenger's claim is a lead, never a fact, exactly like a claim from an outsi
 Some agents cannot start a subagent. Then do the second look yourself, as a separate and explicitly adversarial step after Pass 4 is written: go area by area with the same brief, starting from the code and the checklists and not from your own findings.
 
 That is weaker than an independent look, and the report must say so:
-- Record the challenge as a self-challenge in the Progress section and in the Challenge section, and run `history.mjs trust` with `--second-look self`, so the estimate says that the two looks were not independent.
+- Record the challenge as a self-challenge in the Progress section and in the Challenge section, and run `history.mjs trust` with `--second-look self`, so that no estimate is made from two looks that were not independent.
+- The two looks were one reviewer, so they are one look for the two-look rule ("A P2 needs two looks" in `references/audit.md`): a P2 confirmed only by reading is a task only when an earlier audit saw it, and is held otherwise, whichever of your looks reported it.
 - Add a coverage row `CHALLENGE-independent` with outcome Unverified: "No separate reviewer was available; the second look was done by the same agent." The best verdict such a run can reach is **Standard met, with gaps**.
 - The row is settled only by an outside review handed in with `/codedetective review` that the developer confirms was a full review of security, performance and architecture. It then becomes Confirmed by developer, naming the review and its date.

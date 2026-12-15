@@ -145,6 +145,8 @@ Write `code-health-report.md` in the current run's folder (`.audit/runs/<run-id>
 - Still unfound: <the estimate, or why there is none>
 - P2 backlog: <P2 findings in this audit, against earlier audits>
 
+The verdict line counts tasks and these lines count findings. One task can fix several findings, so the two numbers may differ; where both are shown, say so once.
+
 ## 0. Progress
 - Run: <run-id>, started <date and time> against commit <short hash>
 - Status: <unfinished | complete | abandoned>
@@ -207,7 +209,7 @@ First, under **Held for a second look**, every confirmed P2 that only one look h
 Then the judgment findings from Pass 4, plus sub-bar or `Partial` observations from Passes 1 to 3 or the Challenge. Order active notes by `Seen` count descending (from `history.mjs record-run --advisories`), then hot files first. For each: the checklist ID, location, `Seen` (`1st time`, or `<n>× since <first-run>`), the issue, the concrete simpler alternative, and its rough diff size. Collapse any `muted` notes into one summary line at the bottom (`<n> muted recurring notes; unmute with history.mjs set-advisory`). These never count against the verdict; the developer may promote any into the queue as P2.
 
 ## 6. Since Last Audit
-Only when there is a previous run. After the challenge finishes, run `scripts/history.mjs record-run` (`references/history.md`) so runs match deterministically by checklist ID, symbol, git renames and recorded fix renames (never by line numbers). Summarize its output:
+Only when there is a previous run; on a first run keep the heading and write "No earlier run." After the challenge finishes, run `scripts/history.mjs record-run` (`references/history.md`) so runs match deterministically by checklist ID, symbol, git renames and recorded fix renames (never by line numbers). Summarize its output:
 - **Circle:** came back a second time, or fixing A caused B and fixing B brought A back. Route to Section 4 (Decisions Needed) with the chain or comeback count and commits instead of queuing another fix.
 - **Came back (Regressed):** recorded fixed in an earlier run, found again now (`fixedBy` and `changedSince`). Flag in the queue and rank ahead of other tasks of the same priority.
 - **Follows a fix:** new finding in code created or changed by an earlier fix (name the task and commit).
@@ -246,7 +248,7 @@ One line per gated item (every checklist item except `QUAL-11` to `QUAL-16`, plu
 | QUAL-04 | Passed | Circular import check ran (status `ran`): 0 cycles, in the evidence folder |
 | GAP-Supabase | Unverified | No stack reference; checked against the general checklists only |
 
-Rows cover every gated checklist item, every non-advisory item of each loaded stack reference, one `GAP-<technology>` row per detected technology with no stack reference, one `COV-<area>` row per area or file left unexamined (section 10), and a `CHALLENGE-<area>` row for any area the challenge did not cover (section 12). Outcomes: Passed (a Verified Safeguard or nothing found by a check the row describes), Not Applicable, Confirmed by developer (with what they said and the date), Accepted (with the reason), Backlog (only P2 tasks are open against the item, with their IDs), Finding (an open P0 or P1 task, with task or section reference), Probable (with the next step that would settle it and the priority it would have), Unverified (with the blocker), Decision Needed. An item with both a P2 task and a P0 or P1 task is a Finding. The verdict counts come from this table.
+Rows cover every gated checklist item, every non-advisory item of each loaded stack reference, one `GAP-<technology>` row per detected technology with no stack reference, one `COV-<area>` row per area or file left unexamined (section 10), and a `CHALLENGE-<area>` row for any area the challenge did not cover (section 12). Outcomes: Passed (a Verified Safeguard or nothing found by a check the row describes), Not Applicable, Confirmed by developer (with what they said and the date), Accepted (with the reason), Backlog (only P2 tasks, or confirmed P2s held for a second look, are open against the item, with their IDs), Finding (an open P0 or P1 task, with task or section reference), Probable (with the next step that would settle it and the priority it would have), Unverified (with the blocker), Decision Needed. An item with both a P2 task and a P0 or P1 task is a Finding. When more than one outcome fits an item, the first of these that fits is its outcome: Finding, Unverified, Probable, Decision Needed, Backlog. An item whose only open problem is a note held for a second look (section 5) is Backlog, and its row says so ("Backlog; 1 held note"). The verdict counts come from this table.
 
 **Fixed Questions.** Under the coverage table, one row for every question of every fixed-question item, for every unit it is asked of (`references/fixed-questions.md`). The item's row in the coverage table is worked out from these.
 
@@ -257,6 +259,11 @@ Rows cover every gated checklist item, every non-advisory item of each loaded st
 | ARCH-05 | C2 | CP-02 Campaign ownership check | Fails | P2-07: no test fails when the check is removed |
 | SEC-18 | W1 | CP-05 Save a campaign | Holds | conditional write on `version` (`server/src/campaigns/service.js` L88) |
 | SEC-18 | J1 | job: nightly storage recount (`server/src/jobs/recount.js#run`) | Fails | P1-03: no lease; two instances both run it |
+| SEC-16 | A1 | endpoint: POST /password-resets (`server/src/routes/auth.js`) | Fails | P1-04: no limiter before the mail is sent |
+| SEC-16 | A2 | endpoint: POST /password-resets (`server/src/routes/auth.js`) | Fails | P1-04: follows A1 |
+| ARCH-02 | B1 | CP-04 Plan change by webhook | Not Applicable | the caller is the payment provider; its code is not in the repository |
+
+Answers are Holds, Fails, Unverified, or Not Applicable where the item names the case. Several failed questions of one item that are pinned to the same place share one task.
 
 Under the table, one line for each kind of unit found by search, with the search and the count, for example "Locks and leases: each lock name passed to `withLease` (`server/src/lib/lease.js`): 4 found".
 
@@ -396,7 +403,7 @@ Order tasks topologically: prerequisites (shared contracts, security boundaries)
 
 Priorities, by reachable consequence:
 - **P0 Critical:** demonstrated security boundary failure, proven data loss or corruption, severe service failure.
-- **P1 High Drag:** substantial usability degradation, measured performance bottleneck, confirmed race condition.
+- **P1 High Drag:** substantial usability degradation, measured performance bottleneck, a confirmed race condition whose result is lost or doubled data, money or access, a security control that is missing or weak where an attacker needs one more thing to turn it into a breach (a stolen database, many guesses, a second fault).
 - **P2 Hygiene & Architecture:** type strictness, contract parity, dead code, duplication, modernization, preventive maintenance.
 
 The block below is a format template only. Do not report it, and do not assume any file, function or bug it implies exists. Always keep each task block in this multi-line format (never squash fields onto single pipe-delimited lines, so status tracking and automated parsing stay intact).
