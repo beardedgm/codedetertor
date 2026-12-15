@@ -82,12 +82,34 @@ Caveat: a secret or unguessable webhook URL is not authentication. Only a verifi
 ## Consistency & supply chain
 
 **SEC-18 Concurrency & Consistency** [A06]
-Identify locks, transactions, version checks and idempotency keys. Determine whether each holds across multiple instances (horizontal scaling, overlapping deploys) or is process-local. Trace where relevant:
-- two clients writing the same record at the same time;
-- an old instance draining during deploy while a new one accepts writes;
-- a lock or lease expiring while its holder is still writing;
-- a write succeeding but the response never reaching the client, followed by a retry;
-- scheduled jobs or in-process timers that run twice when two instances are live.
+This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these six questions and no others. Each is answered by a trace: Holds names the mechanism and its line; Fails names the lines that show it.
+
+Of each critical path that creates, changes or deletes stored data (the list in `.audit/context.md`):
+
+| | Holds when | A failure shows |
+|---|---|---|
+| W1 | Two requests that write the same record at the same moment end in a state that one mechanism defines: a transaction, a conditional write or version check, a unique index, or a single atomic operation. | The read, the decision and the write, with nothing that makes them one step. |
+| W2 | The same write sent twice does no harm, as when the write succeeded, the answer was lost and the client tried again: an idempotency key, a natural key or upsert, or an operation that is the same done once or twice. | What the second attempt does: a second row, a second charge, a counter moved twice. |
+| W3 | Whatever makes W1 hold still holds with two instances of the server running, as during a deploy: it lives in the database or a shared store, not in one process's memory. | The in-process lock, map or queue it rests on. |
+
+Of each lock, lease or mutex the code defines, one unit per lock name (found by search):
+
+| | Holds when | A failure shows |
+|---|---|---|
+| L1 | Its holder cannot write after losing it: it cannot expire while held, or the holder checks that it still holds it before each write that depends on it. | The expiry, and the write that runs with no check after it. |
+| L2 | It is held in a shared store, so it still means something when two instances run. | Where it is held. |
+
+Of each scheduled job, timer or queue worker that writes (found by search):
+
+| | Holds when | A failure shows |
+|---|---|---|
+| J1 | It cannot do the same work twice when two instances are live or one run overlaps the next: a lease, a claimed-row update, or work that is the same done once or twice. | The trigger, and the write that would happen twice. |
+
+Pin a failure of W1, W2 or W3 to the critical path's starting point, and of J1 to the job's definition. Pin a failure of L1 or L2 to the lock itself, with its name as the code writes it: the file that declares the name, or, when the name is written where the lock is taken, the function that takes it (the first in path order when several do).
+
+- **One instance only.** When W3, L2 or J1 fails only because the protection lives in one process, and `.audit/context.md` records that the project runs a single instance, record a Decision Needed in place of a task: ask whether that will stay true, including the moment a deploy overlaps the old instance with the new.
+- **Priority** follows the task schema, by reachable consequence. A P0 or P1 needs the verifier's Survives like any other.
+- **Outside these questions:** state in the client that goes stale between tabs or devices, an answer that arrives out of order in the interface, a race on a path that is not on the list. Follow "What falls outside the questions" in `references/fixed-questions.md`. If it is on a listed critical path's write, it is the answer to W1 or W2 and belongs there.
 
 **SEC-19 Software Supply Chain** [A03]
 - Lockfile present, committed, and resolving to the expected registry only.
