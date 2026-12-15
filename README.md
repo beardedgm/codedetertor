@@ -418,7 +418,7 @@ A few details worth knowing:
 
 ```
 INTENT.md                       High-level vision, philosophy, and success bar
-SKILL.md                        Workflow, commands, evidence rules, safety rules
+SKILL.md                        The rules that always apply: commands, safety, evidence tiers, the verdict
 references/
   pass-1-security.md            Checklist for each pass
   pass-2-performance.md
@@ -431,6 +431,9 @@ references/
   stack-playwright-jsdoc.md
   sources.md                    The standard behind each rule, with lookup links
   tools-by-language.md          Read-only tools for Python, Go, Rust, Ruby, PHP, Java
+  audit.md                      The audit step by step: setup, evidence, phases, what a finding and a pass must meet
+  decisions.md                  Gaps, Probable items, earlier decisions and the decision step
+  fixing.md                     Planning, the twelve fix steps, proof of done, batch fixing
   flow.md                       The stages, where each one stops, and what is asked there
   challenge.md                  The second, independent look that ends every audit
   delivery.md                   How every fix leaves as a pull request, and what happens when a check fails
