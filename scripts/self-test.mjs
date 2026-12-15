@@ -832,6 +832,58 @@ check('trust: a wrong challenge mark or priority is refused when a run is record
   assert(unknown.code === 2 && unknown.out.includes('not recorded yet'), `trust ran on a run that was never recorded: ${unknown.out}`);
 });
 
+// ---- history: a P2 needs two looks (second-look, held advisory notes, the "out" mark) ----
+const runWithNotes = (repo, id, findings, notes) => hist(repo, ['record-run', '--run', id, '--findings', jsonFile(repo, `${id}-f`, findings), '--advisories', jsonFile(repo, `${id}-a`, notes)]);
+const secondLook = (repo, id, candidates) => hist(repo, ['second-look', '--run', id, '--candidates', jsonFile(repo, `${id}-c`, candidates)]);
+const D = { id: 'SEC-14', file: 'src/store.js', symbol: 'saves.flush' };
+const E = { id: 'PERF-07', file: 'src/store.js', symbol: 'takeStored' };
+
+check('second look: a P2 an earlier audit saw is queued, a new one is held, and nothing is written', () => {
+  const repo = identityRepo('second-look');
+  assert(runWithNotes(repo, 'r1', [{ ...A, task: 'P2-01' }], [B, E]).code === 0, 'the first run was refused');
+  const muted = hist(repo, ['set-advisory', '--id', E.id, '--at', `${E.file}#${E.symbol}`, '--status', 'muted', '--note', 'the developer does not want this']);
+  assert(muted.code === 0, `muting failed: ${muted.out}`);
+  const before = fs.readFileSync(path.join(repo, '.audit', 'history.json'), 'utf8');
+  const look = secondLook(repo, 'r2', [A, B, D, E]);
+  assert(look.code === 0, `second-look failed: ${look.out}`);
+  const by = (x) => look.json.candidates.find((c) => c.id === x.id);
+  assert(by(A).seenBefore && by(A).where.includes('a finding of run r1'), `an earlier finding was not recognised: ${JSON.stringify(by(A))}`);
+  assert(by(B).seenBefore && by(B).where.includes('an advisory note of run r1'), `an earlier advisory note was not recognised: ${JSON.stringify(by(B))}`);
+  assert(!by(D).seenBefore && !by(D).where, `a new candidate was called seen: ${JSON.stringify(by(D))}`);
+  assert(!by(E).seenBefore && by(E).muted === true, `a muted note counted as a second look: ${JSON.stringify(by(E))}`);
+  assert(look.json.queue === 2 && look.json.hold === 2 && look.json.comparedWith === 'r1', `the totals are wrong: ${JSON.stringify(look.json)}`);
+  assert(fs.readFileSync(path.join(repo, '.audit', 'history.json'), 'utf8') === before, 'second-look changed the history file');
+  strictRun(repo, 'r2', [{ ...A, task: 'P2-01' }]);
+  const late = secondLook(repo, 'r2', [D]);
+  assert(late.code === 2 && late.out.includes('before record-run'), `second-look ran after the run was recorded: ${late.out}`);
+});
+
+check('second look: held notes are recorded with the look that found them and counted in the trust lines; "out" stays out', () => {
+  const repo = identityRepo('held');
+  const findings = [
+    ...many('SEC', 4), // the first look only, seen by an earlier audit or otherwise exempt
+    { id: 'ARCH-02', file: 'src/store.js', symbol: 'putState', task: 'P2-A2', challenge: 'also' },
+    { id: 'ARCH-05', file: 'test/store.test.js', symbol: 'keeps the newest save', task: 'P2-T1', challenge: 'out' }, // shown by a tool
+  ];
+  const notes = [
+    { id: 'SEC-18', file: 'src/store.js', symbol: 'takeStored', held: true },
+    { id: 'SEC-18', file: 'src/store.js', symbol: 'putState', held: true },
+    { id: 'SEC-14', file: 'src/store.js', symbol: 'saves.flush', held: true, challenge: 'only' },
+    { id: 'QUAL-12', file: 'src/store.js', symbol: 'putState' }, // a judgment note, not a held finding
+  ];
+  const rec = runWithNotes(repo, 'r1', findings, notes);
+  assert(rec.code === 0, `the run was refused: ${rec.out}`);
+  assert(rec.json.advisoryCounts.held === 3 && rec.json.advisories.filter((a) => a.held === 'first').length === 2 && rec.json.advisories.filter((a) => a.held === 'challenge').length === 1, `held notes were not recorded: ${JSON.stringify(rec.json.advisoryCounts)}`);
+  const t = trustOf(repo, 'r1').json;
+  const c = t.looks.comparable;
+  // First look: 4 + 1 both + 2 held. Second look: 1 both + 1 held. The tool-shown finding is in neither.
+  assert(c.first === 7 && c.second === 2 && c.both === 1 && c.missedByFirst === 1 && c.held === 3, `the looks were counted wrongly: ${JSON.stringify(c)}`);
+  assert(t.lines[0].includes('3 of all these were reported by one look only') && t.lines[3].includes('and 3 more held for a second look'), `the held notes are not in the sentences: ${JSON.stringify(t.lines)}`);
+  assert(t.backlog.byPriority.P2 === 6, `the backlog should count the six queued findings only: ${JSON.stringify(t.backlog.byPriority)}`);
+  const bad = strictRun(identityRepo('held-bad'), 'r1', [{ ...A, task: 'P2-01', challenge: 'maybe' }]);
+  assert(bad.code === 2 && bad.out.includes('"out"'), `a wrong mark was accepted, or the message does not name "out": ${bad.out}`);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 const failed = results.filter(([, status]) => status.startsWith('FAILED'));
 for (const [name, status] of results) process.stdout.write(`${status === 'ok' ? 'ok     ' : status === 'skipped' ? 'skipped' : 'FAILED '} ${name}${status.startsWith('FAILED') ? `\n        ${status.slice(8)}` : ''}\n`);

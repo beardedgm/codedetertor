@@ -10,6 +10,7 @@
 // "Codedetective-Fix:" line, so fixes can be recovered from git when that file is lost.
 //
 // Usage (from the repository root):
+//   node history.mjs second-look --run <run-id> --candidates <file.json>
 //   node history.mjs record-run --run <run-id> --findings <file.json> [--advisories <file.json>] [--commit <sha>]
 //   node history.mjs add-finding --run <run-id> --findings <file.json>
 //   node history.mjs carry --run <run-id>
@@ -26,7 +27,13 @@
 // <file.json> is an array of { "id": "QUAL-02", "file": "src/a.js", "symbol": "helper", "task": "P2-07" }, one per
 // finding (or advisory note) this run verified on its own. Output is JSON on stdout. It reads git and writes only
 // .audit/history.json. A finding the challenge reported also carries "challenge": "only" when the first look had
-// missed it, or "also" when the first look had found it too.
+// missed it, or "also" when the first look had found it too. A finding shown by a tool or a local run, which the
+// challenge does not repeat, carries "challenge": "out".
+//
+// second-look is run before record-run, on the P2 findings that only one look of this audit reported. For each it
+// says whether an earlier audit saw the same thing, as a finding or as an advisory note. One that was seen before
+// goes into the findings; one that was not is held as an advisory note ("held": true in the advisories file) until
+// another look reports it. It writes nothing.
 //
 // A finding's identity has to be the same every time it is written down, so two rules are enforced:
 //   - "symbol" is a name that is really in the file (a function, route, test title or key), never a label made
@@ -98,7 +105,7 @@ function covers(place, loc, created) {
 // ---- identity: what a finding has to look like so that it is written the same way every time ----
 const CANON_ID = /^[A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const PRIORITIES = ['P0', 'P1', 'P2'];
-const CHALLENGE_MARKS = ['only', 'also'];
+const CHALLENGE_MARKS = ['only', 'also', 'out'];
 // What a finding carries for one run besides its place: which look found it, and its priority when stated.
 const marks = (raw) => ({
   ...(CHALLENGE_MARKS.includes(raw.challenge) ? { challenge: raw.challenge } : {}),
@@ -131,7 +138,7 @@ function strictProblems(findings) {
     seenKeys.add(key);
     const anchor = anchorProblem(loc);
     if (anchor) problems.push(`${name}: ${anchor}`);
-    if (raw.challenge !== undefined && !CHALLENGE_MARKS.includes(raw.challenge)) problems.push(`${name}: "challenge" must be "only" (the first look missed it) or "also" (both looks found it); leave it out when the challenge did not report the finding`);
+    if (raw.challenge !== undefined && !CHALLENGE_MARKS.includes(raw.challenge)) problems.push(`${name}: "challenge" must be "only" (the first look missed it), "also" (both looks found it) or "out" (shown by a tool or a run the challenge does not repeat); leave it out when the challenge could have reported the finding and did not`);
     if (raw.priority !== undefined && !PRIORITIES.includes(raw.priority)) problems.push(`${name}: "priority" must be P0, P1 or P2`);
   });
   return problems;
@@ -310,6 +317,42 @@ function classify(data, raw, previous) {
   return { entry, row };
 }
 
+// A P2 that only one look of this audit reported: has an earlier audit seen it too?
+function secondLook() {
+  const run = one('run');
+  const data = load();
+  if (data.runs.some((r) => r.run === run)) fail(`run "${run}" is already recorded; second-look is run before record-run`);
+  const candidates = readArray(one('candidates'), 'candidates');
+  refuseUnlessClean(candidates, 'candidates');
+  const previous = data.runs[data.runs.length - 1];
+  // Follow files git saw renamed, in memory only: this command writes nothing.
+  const renames = renamesSince(previous && previous.commit);
+  for (const item of [...data.entries, ...data.advisories]) {
+    const to = renames.get(item.file);
+    if (to) moveEntry(item, { file: to, symbol: item.symbol });
+  }
+  const report = candidates.map((raw) => {
+    if (!raw || !raw.id || !raw.file) fail('every candidate needs an "id" and a "file"');
+    const loc = parseLoc(raw.symbol ? `${raw.file}#${raw.symbol}` : raw.file);
+    const entry = findEntry(data, raw.id, loc);
+    const adv = findAdvisory(data, raw.id, loc);
+    const found = entry ? (entry.runs || []).filter((r) => r.found) : [];
+    const row = { id: raw.id, at: showLoc(loc), seenBefore: false };
+    if (found.length && entry.status !== 'refuted') {
+      row.seenBefore = true;
+      row.where = `a finding of run ${found[found.length - 1].run} (${entry.status})`;
+    } else if (adv && adv.runs.length && adv.status !== 'muted') {
+      row.seenBefore = true;
+      row.where = `an advisory note of run ${adv.runs[adv.runs.length - 1]}`;
+    }
+    if (found.length && entry.status === 'refuted') row.refutedBefore = true;
+    if (adv && adv.status === 'muted') row.muted = true;
+    return row;
+  });
+  const queue = report.filter((r) => r.seenBefore).length;
+  process.stdout.write(`${JSON.stringify({ run, comparedWith: previous ? previous.run : null, queue, hold: report.length - queue, candidates: report }, null, 2)}\n`);
+}
+
 function recordRun() {
   const run = one('run');
   const data = load();
@@ -373,6 +416,8 @@ function recordRun() {
       seenAdv.add(adv);
       if (adv.aliases.length && !sameLoc(loc, { file: adv.file, symbol: adv.symbol })) moveEntry(adv, loc);
       if (!adv.runs.includes(run)) adv.runs.push(run);
+      // A confirmed P2 that only one look reported is held here until a second look reports it.
+      if (raw.held) { adv.held ||= {}; adv.held[run] = raw.challenge === 'only' ? 'challenge' : 'first'; }
       advisoryReport.push({
         id: adv.id,
         at: showLoc({ file: adv.file, symbol: adv.symbol }),
@@ -380,6 +425,7 @@ function recordRun() {
         firstSeen: adv.runs[0],
         lastSeen: adv.runs[adv.runs.length - 1],
         status: adv.status || 'active',
+        ...(adv.held && adv.held[run] ? { held: adv.held[run] } : {}),
         ...(adv.note ? { note: adv.note } : {}),
       });
     }
@@ -393,6 +439,7 @@ function recordRun() {
       recurring: advisoryReport.filter((a) => a.status !== 'muted' && a.seenCount >= 2).length,
       firstTime: advisoryReport.filter((a) => a.status !== 'muted' && a.seenCount === 1).length,
       muted: advisoryReport.filter((a) => a.status === 'muted').length,
+      held: advisoryReport.filter((a) => a.held).length,
     };
   }
 
@@ -553,8 +600,15 @@ function trust() {
   // This run's own look: not carried in by name, and not added after the run was recorded.
   const own = all.filter((x) => !x.row.carried && !x.row.added);
   // Pass 4 quality items rest on tool output and are not part of the challenge, so they stay out of the comparison.
-  const comparable = own.filter((x) => x.row.challenge || !x.entry.id.startsWith('QUAL-'));
+  const comparable = own.filter((x) => x.row.challenge !== 'out' && (x.row.challenge || !x.entry.id.startsWith('QUAL-')));
   const both = looks(comparable);
+  // Confirmed P2s that only one look reported are held as advisory notes. They are still things a look found.
+  const held = data.advisories.filter((a) => a.held && a.held[run] && !a.id.startsWith('QUAL-'));
+  const heldByChallenge = held.filter((a) => a.held[run] === 'challenge').length;
+  both.first += held.length - heldByChallenge;
+  both.second += heldByChallenge;
+  both.missedByFirst += heldByChallenge;
+  both.held = held.length;
   const serious = looks(comparable.filter((x) => x.priority === 'P0' || x.priority === 'P1'));
   const unfound = estimateUnfound(both);
   const summary = carrySummary(data, record);
@@ -569,7 +623,8 @@ function trust() {
 
   const lines = [];
   lines.push(`Two looks: the first look found ${plural(both.first, 'problem', 'problems')} of the kind both looks search for. The second look, the challenge, found ${both.second}: ${both.both} that the first look also found, and ${both.missedByFirst} that it had missed.${
-    serious.first + serious.second === 0 ? ' Neither look found a P0 or P1.' : ` Of the P0 and P1 problems, the first look found ${serious.first} and the second look found ${serious.second} (${serious.both} the same).`}`);
+    serious.first + serious.second === 0 ? ' Neither look found a P0 or P1.' : ` Of the P0 and P1 problems, the first look found ${serious.first} and the second look found ${serious.second} (${serious.both} the same).`}${
+    held.length ? ` ${held.length} of all these ${held.length === 1 ? 'was' : 'were'} reported by one look only and ${held.length === 1 ? 'is' : 'are'} held as advisory notes until a second look reports ${held.length === 1 ? 'it' : 'them'}.` : ''}`);
   if (!summary.complete) lines.push(`Found again: not final. ${plural(summary.carried.unresolved, 'carried finding still has', 'carried findings still have')} no result.`);
   else if (!known) lines.push('Found again: nothing to measure against. No problem reported by an earlier run was still open in the code.');
   else lines.push(`Found again: this run found ${repeat.foundAgainByThisRun} of ${plural(known, 'known open problem', 'known open problems')} by itself (repeat rate ${Math.round(repeat.rate * 100)}%).${repeat.missedButStillThere ? ` The other ${repeat.missedButStillThere} ${repeat.missedButStillThere === 1 ? 'was' : 'were'} still in the code and ${repeat.missedButStillThere === 1 ? 'was' : 'were'} only found by re-checking by name.` : ''}`);
@@ -585,10 +640,10 @@ function trust() {
     : last.p2 === null ? ` The audit before (${last.run}) did not record priorities, so there is nothing to compare with yet.`
       : ` That is ${byPriority.P2 === last.p2 ? 'the same as' : byPriority.P2 < last.p2 ? `down from ${last.p2} in` : `up from ${last.p2} in`} the audit before (${last.run}).`;
   const older = earlier.filter((r) => r.p2 !== null);
-  lines.push(`P2 backlog: ${plural(byPriority.P2, 'P2 finding', 'P2 findings')} recorded in this audit.${against}${older.length > 1 ? ` Earlier audits, oldest first: ${older.map((r) => r.p2).join(', ')}.` : ''}${byPriority.notRecorded ? ` ${plural(byPriority.notRecorded, 'finding has', 'findings have')} no priority recorded.` : ''}`);
+  lines.push(`P2 backlog: ${plural(byPriority.P2, 'P2 finding', 'P2 findings')} recorded in this audit${held.length ? `, and ${held.length} more held for a second look` : ''}.${against}${older.length > 1 ? ` Earlier audits, oldest first: ${older.map((r) => r.p2).join(', ')}.` : ''}${byPriority.notRecorded ? ` ${plural(byPriority.notRecorded, 'finding has', 'findings have')} no priority recorded.` : ''}`);
 
   const warnings = [];
-  if (own.length && !own.some((x) => x.row.challenge)) warnings.push('no finding of this run carries a "challenge" mark; if the challenge confirmed any problem, add the marks with add-finding and run trust again');
+  if (own.length && !heldByChallenge && !own.some((x) => x.row.challenge === 'only' || x.row.challenge === 'also')) warnings.push('no finding of this run carries a "challenge" mark; if the challenge confirmed any problem, add the marks with add-finding and run trust again');
   process.stdout.write(`${JSON.stringify({ run, complete: summary.complete, looks: { comparable: both, p0p1: serious }, repeat, unfound, backlog: { byPriority, earlier }, lines, ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
 }
 
@@ -763,6 +818,7 @@ function lookup() {
 }
 
 if (command === 'record-run') recordRun();
+else if (command === 'second-look') secondLook();
 else if (command === 'record-fix') recordFix();
 else if (command === 'set-status') setStatus();
 else if (command === 'set-advisory') setAdvisory();
@@ -778,4 +834,4 @@ else if (command === 'label') {
   if (linked.length) process.stdout.write(`${linked.map((e) => trailer(run, task, e.id, { file: e.file, symbol: e.symbol })).join('\n')}\n`);
   else process.stdout.write(`${trailer(run, task, one('id'), parseLoc(one('at')))}\n`);
 }
-else fail('use one of: record-run, add-finding, carry, resolve-carried, trust, record-fix, set-status, set-advisory, lookup, label');
+else fail('use one of: second-look, record-run, add-finding, carry, resolve-carried, trust, record-fix, set-status, set-advisory, lookup, label');
