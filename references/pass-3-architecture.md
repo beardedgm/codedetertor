@@ -8,7 +8,27 @@ The tag in brackets after each item names the recognized source behind it. `refe
 Documented boundaries hold: shared code free of runtime-specific APIs, no forbidden cross-layer imports, no circular dependencies (see the circular import output).
 
 **ARCH-02 Contract Symmetry** [CWE-602]
-Verify that producers and consumers agree on payload shapes, saved formats, normalization and shared constraints. Every receiving trust boundary must independently enforce the checks required to protect it; client validation cannot substitute for server enforcement. Distinguish accidental contract drift from intentional differences such as server-only authorization, ownership, quotas and state-dependent validation. Shared shapes are ideally defined once and imported by both sides.
+This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these three questions and no others. Each is answered by a trace: Holds names the lines on both sides; Fails names the difference.
+
+Of each critical path that takes a request across a trust boundary, where a client or another service calls the server (the list in `.audit/context.md`):
+
+| | Holds when | A failure shows |
+|---|---|---|
+| B1 | Every rule the caller applies before sending (required fields, lengths, ranges, allowed values, plan limits) is enforced again by the receiver. Client validation cannot stand in for server enforcement. | The caller's rule and its line, and the receiver's handler with no matching check. |
+| B2 | Caller and receiver agree on the shape of the request and of the answer: one shared definition that both import, or two definitions that match field by field in name, type and whether the field is required. | The field that differs, on both sides. |
+
+Of each saved or exchanged format the project defines (found by search: export and import files, documents stored with a version or schema marker, payloads the project's own services send each other):
+
+| | Holds when | A failure shows |
+|---|---|---|
+| B3 | Everything the writer puts in is read back by the reader, or is dropped on purpose and the code says so. | The field written and never read, or read and never written. |
+
+Pin a failure of B1 or B2 to the critical path's starting point, and of B3 to the function that writes the format.
+
+- **Not a difference:** rules that belong only on the server, such as authorization, ownership, quotas and checks that depend on stored state. The server is the side that must have them.
+- **Priority** follows the task schema, by reachable consequence. A failure of B1 that lets a caller past a rule the product relies on is a security finding and needs the verifier's Survives.
+- **Stack items on the same ground** (for example `JSDOC-04`) are settled by the answers here. Report a failure once, under ARCH-02, and name the stack item in the task.
+- **Outside these questions:** wording in the documentation or the interface that disagrees with what the code does, two features that treat the same idea differently, a difference on a path that is not on the list. Follow "What falls outside the questions" in `references/fixed-questions.md`.
 
 **ARCH-03 Type Rigor** [TypeScript strict; CWE-704; ban-ts-comment]
 Results of the project's type checker. Implicit `any`, unchecked casts, untyped boundaries, loose types in core business logic, and the count and location of type suppression comments (see the suppression output). A whole-file type check opt-out is a finding.
