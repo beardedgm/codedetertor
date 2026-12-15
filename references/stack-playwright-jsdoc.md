@@ -15,6 +15,10 @@ Each item has an ID. When Phase 0 loads this file, its items are gated like chec
 - PW-07: **Flakiness.** Retries in config are not masking flaky tests; if it is safe to run locally, measure with `--repeat-each`.
 - PW-08: **Environment.** End-to-end tests run only against a local or ephemeral environment, never a shared staging database.
 
+How these are answered, so that two audits give the same answer:
+- **PW-01, PW-06, PW-07 and PW-08** are settled by ARCH-05's fixed questions in `references/pass-3-architecture.md` (T3, T5, T4 and T5). Report a failure once, there, and name the item here in the task.
+- **PW-03, PW-04 and PW-05** are answered by the linter where `eslint-plugin-playwright` is installed with the rule on: `no-raw-locators`, `prefer-web-first-assertions` and `no-wait-for-timeout`. A lint error is a finding shown by a tool. Where the rule is not on, what you notice by reading a test follows the two-look rule in `references/audit.md`.
+
 ## JSDoc with TypeScript checkJs
 
 - JSDOC-01: **Config.** `tsconfig.json` or `jsconfig.json` sets `allowJs`, `checkJs`, `strict` and `noEmit`. `checkJs` is equivalent to `// @ts-check` on every file.

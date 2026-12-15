@@ -5,6 +5,7 @@
 ## Contents
 - Blind audit rule
 - A finding's identity
+- Before recording a run: the second look
 - After the challenge: recording a run
 - Carrying findings forward
 - How far to trust the run
@@ -29,6 +30,23 @@ A finding has to be written down the same way every time, or a later run cannot 
 
 `record-run` and `add-finding` check every finding before they write anything. If a symbol is not in its file, the file is not in the working tree, an ID is not one checklist ID, or a finding is listed twice, they stop, list every problem and record nothing. Correct the list and run the command again; never change a finding to make it pass, only its `id`, `file` and `symbol` so that they name the real place. `--lenient` turns the refusals into warnings and is only for a finding about a file that no longer exists.
 
+## Before recording a run: the second look
+
+A P2 confirmed only by reading or tracing needs two independent looks before it enters the queue ("A P2 needs two looks" in `references/audit.md`). For each such P2 that only one look of this audit reported, ask whether an earlier audit saw it. Write them to `.audit/runs/<run-id>/scratch/candidates.json`, in the same shape as findings, and run this before `record-run`:
+
+```bash
+node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" second-look --run <run-id> --candidates .audit/runs/<run-id>/scratch/candidates.json
+```
+
+It writes nothing. For each candidate it prints `seenBefore` and, when true, `where`: an earlier finding at the same place, or an earlier advisory note.
+
+| Output | What to do |
+|---|---|
+| `seenBefore: true` | Two looks have now reported it. It is a task: put it in `findings.json`. |
+| `seenBefore: false` | It is held. Put it in `advisories.json` with `"held": true`, adding `"challenge": "only"` when the challenge was the look that reported it, and list it in Section 5 under "Held for a second look". |
+| `refutedBefore: true` | An earlier audit proved this wrong. Re-check it against that reason before reporting it at all. |
+| `muted: true` | The developer muted this note. It stays muted and is not a second look. |
+
 ## After the challenge: recording a run
 
 At the end of Stage 1 (once the challenge is written and every confirmed finding in this run is verified on its own), write the open and confirmed findings of this run as a JSON array to `.audit/runs/<run-id>/scratch/findings.json`:
@@ -41,7 +59,7 @@ At the end of Stage 1 (once the challenge is written and every confirmed finding
 ]
 ```
 
-`challenge` says what the second look did with the finding: `"only"` when the challenge found it and the first look had missed it, `"also"` when both found it (the claim's result was "Already in the report"). Leave it out for a finding the challenge did not report. The priority is read from the task ID (`P0-`, `P1-`, `P2-`); give `"priority"` only when the task ID does not start that way.
+`challenge` says what the second look did with the finding: `"only"` when the challenge found it and the first look had missed it, `"also"` when both found it (the claim's result was "Already in the report"), `"out"` when the finding is shown by a tool's output or a local run, which the challenge does not repeat (a lint or type error, a skipped test, a test that failed on its second run). Leave it out for a finding the challenge could have reported and did not. The priority is read from the task ID (`P0-`, `P1-`, `P2-`); give `"priority"` only when the task ID does not start that way.
 
 Then run (adding `--advisories` when Section 5 has advisory notes):
 
@@ -109,7 +127,7 @@ Add `--second-look self` after a self-challenge. It reads `.audit/history.json`,
 
 | Line | What it says | Where it comes from |
 |---|---|---|
-| Two looks | How many problems the first look found, how many the challenge found, how many both found, and how many the first look had missed. P0 and P1 are given separately. | The `challenge` marks on this run's findings. Pass 4 quality items (`QUAL-`) stay out, because the challenge does not look for them. Carried findings and findings added later are not counted as the first look. |
+| Two looks | How many problems the first look found, how many the challenge found, how many both found, and how many the first look had missed. P0 and P1 are given separately, and so is the number held for a second look. | The `challenge` marks on this run's findings, plus the notes held for a second look. Pass 4 quality items (`QUAL-`) and findings marked `"out"` stay out, because the challenge does not look for them. Carried findings and findings added later are not counted as the first look. |
 | Found again | The repeat rate: of the known problems still in the code, the share this run found by itself. | The carry-forward results. |
 | Still unfound | An estimate of how many more problems of the same kind neither look found, with a likely range, and the share of the estimated total that was found. | The overlap between the two looks (below). |
 | P2 backlog | How many P2 findings this audit recorded, against the audits before it. | The task IDs recorded with each run. |
@@ -138,7 +156,7 @@ A run recorded by an earlier version of the skill has no task links. Tie them on
 
 ## Advisory note recurrence and muting
 
-Pass `--advisories .audit/runs/<run-id>/scratch/advisories.json` (same `{ "id", "file", "symbol" }` array shape) to `record-run` to track how many independent audits have noticed each advisory nit.
+Pass `--advisories .audit/runs/<run-id>/scratch/advisories.json` (same `{ "id", "file", "symbol" }` array shape) to `record-run` to track how many independent audits have noticed each advisory nit. A confirmed P2 held for a second look goes in the same file with `"held": true`; the output marks it `held` with the look that reported it, and `advisoryCounts.held` counts them.
 
 - Advisory recurrence lives in its own `advisories` ledger in `.audit/history.json`; it **never** enters `entries`, `comebacks`, `circle`, the remediation queue, or the `Standard met` verdict.
 - An advisory nit absent from a later run simply does not appear in that run's Section 5 (no `gone` tracking).
