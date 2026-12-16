@@ -38,7 +38,7 @@ Results of the project's type checker. Implicit `any`, unchecked casts, untyped 
 Configuration loaded through one validated module at startup. Undocumented differences across environments, required variables with no validation, and defaults unsafe in production.
 
 **ARCH-05 Test Integrity** [Fowler: Non-Determinism; Fowler: Test Coverage]
-This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these eight questions and no others, answer each Holds, Fails or Unverified, and record every answer in the report's Fixed Questions table.
+This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these eight questions and no others, answer each Holds, Fails or Unverified (Not Applicable only where this item says so), and record every answer in the report's Fixed Questions table.
 
 Of each test suite (every test command the project defines, recorded in Phase 0):
 

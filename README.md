@@ -26,6 +26,7 @@ The goal is what an experienced lead developer would call good clean code: secur
 - [Files it creates in your project](#files-it-creates-in-your-project)
 - [How the analyzers behave](#how-the-analyzers-behave)
 - [Repository layout](#repository-layout)
+- [How the skill itself is checked](#how-the-skill-itself-is-checked)
 - [Using it outside Claude Code](#using-it-outside-claude-code)
 
 ## Install
@@ -76,7 +77,7 @@ To update a cloned install, run `git pull` inside that folder.
 
 ## What it needs
 
-**Required:** Claude Code, Node.js (for the bundled scripts), and git (the project should be a git repository). Optional: the GitHub CLI (`gh`) for automatic pull requests.
+**Required:** a coding agent that reads skills (the skill is built and tested in Claude Code), Node.js (for the bundled scripts), and git (the project should be a git repository). Optional: the GitHub CLI (`gh`) for automatic pull requests.
 
 **Analyzers.** The audit proves its findings with tools installed in your project or on your computer. It never installs anything itself. Each tool it cannot find leaves some checks unproven:
 
@@ -131,7 +132,7 @@ You can stop at any point. `/codedetective resume` picks up where you left off.
 | `/codedetective fix` | Same, for the next eligible task in priority order. |
 | `/codedetective fix all` | Builds everything with an approved plan, in order. Each P0 or P1 fix and each P2 group goes out as its own pull request, and the next starts without waiting for the merge. Stops only at a problem. |
 | `/codedetective fix batch <name>` | Builds every task in one approved P2 group back to back and sends the group out as one pull request. Stops at the first problem. |
-| `/codedetective review <file>` | Takes findings from outside, such as another reviewer's or another AI's, into the current audit. Each one is checked against your code and proven or refuted before it can become a task. Changes no code. |
+| `/codedetective review <file>` | Takes findings from outside, such as another reviewer's or another AI's, into the current audit. Each one is checked against your code and proven or refuted before it can become a task. Changes no code. With no file, it writes a brief you can hand to an outside reviewer. |
 | `/codedetective status` | Reports the verdict, progress and counts, and lists past audits with their verdicts. Changes nothing. |
 
 Only `fix` ever changes your code, and only after you approve its plan. `plan` never edits anything. Both work only on a finished audit: if the audit is still running or paused, they say so and offer to continue it. Running `/codedetective` on a finished audit that still has open fixes shows where things stand and asks what's next, rather than starting a new audit over your queue. Once nothing is left to fix, it starts a fresh audit to confirm the standard is met.
@@ -225,14 +226,14 @@ Every observation gets one label:
 
 Before any security finding or high-priority task is queued, a separate verifier agent sees only the finding and the code and tries to prove it wrong; only an unqualified confirmation enters the queue (`Partial` verifications stay advisory or probable). Findings that are refuted for a recurring reason go into `.audit/false-positives.md` so they are not raised again.
 
-Every checklist item has a stable ID, such as `SEC-03` or `PERF-02`, and every finding and task cites it. That makes two audits of the same repo easy to compare and a repeated finding easy to spot. Many items also carry a caveat: where common advice goes too far, or where a defense only looks like one (an unguessable ID is not access control, a rate limit counted in one server's memory does nothing during a deploy overlap). If your code relies on one of those, that reliance is the finding.
+Every checklist item has a stable ID, such as `SEC-03` or `PERF-02`, and every finding and task cites it. That makes two audits of the same repo easy to compare and a repeated finding easy to spot. Many items also carry a caveat: where common advice goes too far, or where a defense only looks like one (an unguessable ID is not access control, a rate limit counted in one server's memory is allowed once more by every extra server that runs). If your code relies on one of those, that reliance is the finding. A problem that fails several items is recorded once, under one item picked by a fixed rule, and an endpoint is always named by its method and path, so the same problem gets the same name in every audit.
 
 Design opinions, cosmetic discrepancies, theoretical self-request quirks, and extra-assertion test polish are reported as advisory notes (with cross-run `Seen` counts and optional muting in Section 5), never queued as tasks, and each design note names the simpler alternative.
 
 Tasks are prioritized by real consequence:
 
 - **P0 Critical:** a demonstrated security failure, proven data loss, or a severe outage risk.
-- **P1 High:** a measured slowdown, a confirmed race condition, or substantial usability damage.
+- **P1 High:** a measured slowdown, a race that loses or doubles data, money or access, a security control that is missing or weak where an attacker needs one more thing to turn it into a breach, or substantial usability damage.
 - **P2 Hygiene:** deterministic tool failures (types, lint, circular imports, dead code, duplication), modernization, and concrete contract, stability, or test-isolation fixes.
 
 ## The verdict: reaching the standard
@@ -268,7 +269,7 @@ The verdict carries its evidence, for example: *"Standard met: no P0 or P1 after
 
 - **Two looks.** What the first look found, what the challenge found, how many of the same problems both found, and how many the first look had missed.
 - **Found again.** The repeat rate: of the known problems still in the code, how many this audit found by itself. Expect it to have missed about the same share of the problems nobody has reported yet.
-- **Still unfound.** An estimate of how many more problems neither look found, from how much the two looks overlapped. If two independent looks find mostly the same problems, little is left; if they find mostly different ones, much is. It is a rough figure that tends to run low, and the line says so.
+- **Still unfound.** An estimate of how many more problems neither look found, from how much the two looks overlapped. If two independent looks find mostly the same problems, little is left; if they find mostly different ones, much is. It is a rough figure that tends to run low, and the line says so. When the same agent did both looks there is no estimate, and the line says why.
 - **P2 backlog.** How many P2 findings this audit recorded, against the audits before it.
 
 A line reads like this: *"Found again: this run found 34 of 41 known open problems by itself (repeat rate 83%)."* A poor number is printed as it is. Standard met with a low repeat rate is still Standard met, and the lines beside it tell you how much that is worth.
@@ -291,8 +292,8 @@ The same goes for the skill's own past conclusions: a finding it once ruled a fa
 - **Everything that fails the standard is queued.** P0 and P1 fixes decide the verdict. Low-impact findings go to the P2 backlog, where they are counted and carried from audit to audit until they are fixed or you accept them. None is dropped.
 - **Opinions never block the verdict.** Pass 4's judgment calls (design fit, naming, simplicity) are advisory only, so "could be written differently" never keeps you from the finish line.
 - **A pass has to show its work.** Every passed item says what was examined and what it showed ("all 14 route files read; every handler checks the owner before the query"), so you, or a reviewer trying to break it, can check the claim. An item the audit cannot say that for is reported as not checked, never as passed.
-- **Test checks ask the same questions every time.** "Are the tests good enough?" gets a different answer from every reviewer. So the test check asks eight fixed questions with yes or no answers: six of each test suite (skipped tests, tests that assert nothing, the same result twice in random order, retries, no real outside services, a full run before release) and two of each critical path (which test covers it, and would that test fail if the path broke). The critical paths are a list you confirm once, kept in `.audit/context.md`. Anything else a reviewer notices about tests is printed as an advisory note and tracked across audits, never queued.
-- **A small problem needs two looks.** One reviewer reading code notices a different set of small problems every time. So a P2 found by reading enters the queue only when two independent looks reported it: the audit and its challenge, or this audit and an earlier one. Until then it is held, printed in the report with its evidence, and you can promote it yourself. P0 and P1 findings, and anything a tool shows, are not held.
+- **Six checks ask the same questions every time.** "Are the tests good enough?" or "is this safe under load?" gets a different answer from every reviewer. So the checks that depended most on a reviewer's eye ask fixed questions with yes or no answers: test integrity, concurrency, the contract between client and server, error handling that fails open, rate limits, and runtime error handling. They are asked of a fixed list: your critical paths, which you confirm once and which are kept in `.audit/context.md`, and things the code itself lists, such as scheduled jobs, locks and sign-in endpoints. Where a rating used to be a judgment call, the check sets it: a missing rate limit holds the verdict only where a password or a short code can be guessed, or where anyone can make the app send messages or spend money. A serious problem a reviewer notices outside the questions is still a finding. A small one follows the two-look rule below.
+- **A small problem needs two looks.** One reviewer reading code notices a different set of small problems every time. So a P2 found by reading enters the queue only when two separate reviewers reported it: the audit and its challenge, or this audit and an earlier one. Until then it is held, printed in the report with its evidence, and you can promote it yourself. P0 and P1 findings, failed fixed questions, and anything an analyzer or your own test suite shows are not held.
 - **Every fix is reviewed before it goes out.** After a fix passes its tests, a fresh reviewer that did not write it reads the change and tries to show it is not fixed, breaks something else, weakens a check, or adds a new serious problem. An objection that holds blocks the pull request.
 - **Only an audit can confirm it.** When you fix the last P0 or P1, the verdict says all P0 and P1 findings are fixed and offers `/codedetective new` to confirm, because the fixes changed code the audit never saw.
 - **The verdict has a date.** It applies to the audited commit. New code, a newly published vulnerability in a package you use, or a new edition of a standard can change it, which is what the next audit is for.
@@ -349,8 +350,9 @@ Fixes are built one task at a time. `fix` builds one and stops; `fix all` keeps 
 
    It flags for your review any suppression that does carry a reason, removed assertions, empty catch blocks, and manifest changes. It never undoes anything that was in the snapshot.
 9. Reruns the evidence script into its own folder and records a before-and-after table, so the original evidence is never overwritten.
-10. Marks the task done in the report and shows you the proof.
-11. Sends it out: commits it on its own branch, pushes, and opens a pull request that merges when its checks pass. Then it goes straight on to the next fix.
+10. Has a fresh reviewer that did not write the fix read the change and try to show it is wrong. An objection that holds sends the fix back.
+11. Marks the task done in the report and shows you the proof.
+12. Sends it out: commits it on its own branch, pushes, and opens a pull request that merges when its checks pass. Then it goes straight on to the next fix.
 
 **Done means proven.** A fix is marked done only when every verification command was run after the last edit and passed, the regression test failed before the fix and passes after it, the diff check passed, and the task's done criteria are met. It shows you that proof in the conversation: each command and its result, the test before and after, the diff check, and the before-and-after evidence table. It never reports a result from memory. If a check failed or could not be run, the task stays open or is marked blocked, with the reason.
 
@@ -393,7 +395,7 @@ If you have switched delivery to "ask", it offers to commit, open a pull request
 | `.audit/runs/<date>/evidence/` | That audit's raw analyzer output and a summary. |
 | `.audit/runs/<date>/plans/` | That audit's approved plans, one per task or batch. |
 | `.audit/runs/<date>/scratch/` | Throwaway measurement scripts (pruned at Stage 9 once merged). |
-| `.audit/runs/<date>/external/` | Outside reviews you handed in, saved with secrets removed. |
+| `.audit/runs/<date>/external/` | Outside reviews you handed in, saved with secrets removed, and the brief written for an outside reviewer. |
 | `.audit/current-run` | Which run is current. |
 | `.audit/history.json` | Findings and fixes across runs; spots comebacks, follow-on findings, and circles. |
 | `.audit/false-positives.md` | Findings refuted for recurring reasons. Maintained by the skill. |
@@ -453,6 +455,28 @@ scripts/
 
 To check the scripts on your own machine, with your own git and Node versions, run `node scripts/self-test.mjs` from the skill's folder. It builds throwaway repositories set up the way the skill really sets a project up, runs the scripts against them, and removes them. It needs only Node and git.
 
+## How the skill itself is checked
+
+Two things check the skill, and neither is the skill grading its own work.
+
+**The scripts** are checked by `node scripts/self-test.mjs`, described above.
+
+**The instructions** were measured against a small test app with planted problems, decoys that look wrong and are not, and an answer key. Two separate agents each ran a full audit of it without seeing the key. That was done three times in December 2026, and the wording that made the two audits differ was fixed between runs.
+
+| | First | Second | Third |
+|---|---|---|---|
+| Planted P0 and P1 found, at the planted priority | 5 of 5 in both | 5 of 5 in both | 5 of 5 in both |
+| Decoys reported as P0 or P1 | none | none | none |
+| Fixed-question answers the same in both audits | 87 of 91 | 90 of 91 | 91 of 91 |
+| Findings both audits named the same way | 24 (of 35 and 34) | 26 (of 28 and 28) | 27 (of 27 and 27) |
+
+Read these numbers with their limits:
+- The wording was corrected against this one app three times, so the third result is partly fitted to it. It shows the questions can be asked the same way twice. It does not show the same agreement on other code.
+- In all six audits the same agent did both looks, because those agents could not start a separate reviewer. The independent challenge is not measured.
+- Rules written after the third run, including the priority of a missing rate limit, have not been measured.
+
+The test app, its answer key and the scoring script are kept on the `measurement-app` branch, so they are never installed with the skill.
+
 ## Using it outside Claude Code
 
 The skill was built and tested in Claude Code. It installs and runs in other agents that read skills, such as OpenAI Codex and Google Antigravity, but it has not been tested in them, and a few things work differently there.
@@ -471,7 +495,7 @@ The skill was built and tested in Claude Code. It installs and runs in other age
 
 - **It may start on its own.** In Claude Code the skill runs only when you call it. That is a Claude Code setting (`disable-model-invocation`), and other agents ignore it, so one of them may pick the skill up when you ask a related question. If it does, tell it to stop.
 - **Plan approval happens in the chat.** Without Claude Code's plan mode, the agent shows the plan in the conversation and waits for your go-ahead. It still never edits code before you approve.
-- **The second opinion is weaker, and the verdict says so.** In Claude Code, separate fresh agents try to refute each serious finding and run the challenge. Where an agent cannot start one, the same agent does both itself. A run challenged only by the agent that audited it can reach "Standard met, with gaps" at best, until an outside review you hand in covers it.
+- **The second opinion is weaker, and the verdict says so.** In Claude Code, separate fresh agents try to refute each serious finding and run the challenge. Where an agent cannot start one, the same agent does both itself. A run challenged only by the agent that audited it can reach "Standard met, with gaps" at best, until an outside review you hand in covers it. Its small findings are held until another audit sees them, and it gives no estimate of what is still unfound.
 - **The script folder.** The skill refers to its own folder as `${CLAUDE_SKILL_DIR}`. Other agents do not fill that in, and the skill tells the agent to use the folder that holds `SKILL.md` instead.
 - **Frontmatter.** `argument-hint` and `disable-model-invocation` in `SKILL.md` are Claude Code fields. If an agent rejects them, delete those two lines.
 

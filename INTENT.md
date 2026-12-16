@@ -31,6 +31,8 @@ Findings require concrete evidence, security and high-priority claims must survi
 
 ### 3. Built to converge, not loop forever
 - **Strict priority by consequence:** P0 (security/data-loss/outage), P1 (measured bottlenecks/races/usability damage), and P2 (hygiene above a clear materiality bar). P0 and P1 always land before P2 is re-checked and grouped.
+- **A verdict that can be reached:** `Standard met` is decided by P0 and P1. P2 findings are a counted backlog that is carried from audit to audit and never holds the verdict back.
+- **The same questions every time:** the checks that depended most on a reviewer's eye ask fixed questions of a fixed list of critical paths, so two audits give the same answers and call the same problem by the same name.
 - **Non-blocking Advisory Notes:** Style opinions, cosmetic discrepancies, and sub-bar nits never block `Standard met` or clutter your PR queue, while cross-run **Seen** counts (plus optional muting) let recurring debt surface cleanly without alert fatigue.
 - **Deterministic memory:** `history.mjs` tracks findings, renames, follow-on regressions (`follows-fix`), comebacks, and fix loops (`circle`), stopping loops for a human decision instead of ping-ponging.
 
