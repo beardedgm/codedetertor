@@ -103,12 +103,17 @@ Of the request pipeline as a whole, and of each upload endpoint:
 
 Pin a failure of A1 or A2 to the route's registration: the file that registers the route, with the endpoint named by its method and path, `POST /password-resets` ("Units found by search" in `references/fixed-questions.md`). Pin a failure of A3 to the file that sets up the pipeline, or to the upload handler's function.
 
-Caveat: a rate limiter that counts in one process's memory does nothing when more than one instance runs, including the overlap window during a deploy. Counters belong in a shared store.
+Caveat: a rate limiter that counts in one process's memory allows the limit once for each instance that runs, including the overlap window during a deploy. Counters belong in a shared store.
 
 - **A2 follows A1.** With no limit there is no counter to ask about.
 - **The right limit is a business decision.** A1 asks only whether a limit applies before the costly work. Whether its number is right goes under Decisions Needed, never into the queue. What the limit counts by is outside these questions.
 - **One instance only.** When A2 fails and `.audit/context.md` records that the project runs a single instance, record a Decision Needed in place of a task: ask whether that will stay true, including the moment a deploy overlaps the old instance with the new.
-- **Priority** follows the task schema, by reachable consequence.
+- **Priority** is set here, not judged case by case.
+  - P1: A1 fails on an endpoint that checks a password, or a code with fewer than 64 random bits (a 6-digit code has about 20). Nothing then stops guessing.
+  - P1: A1 fails on an endpoint that can be called without signing in and where each request sends a message or spends money. Anyone can then flood a person's inbox or run up a bill.
+  - P2: every other failure of A1 or A2, including sign-up, uploads, an endpoint that needs a signed-in account, a check of a longer random token, and a limit that counts in one process.
+  - A3 follows the Performance rule in `references/audit.md`.
+- **A counter that cannot last.** Where the project's own deployment files show that a request may be served by a fresh process (serverless functions), a limit counted in memory is no limit: A1 fails.
 - **Outside these questions:** an endpoint of another kind that could be scripted at scale, a limit counted by something the caller controls or by an address every caller shares, the cost of checking one request, stored records that grow without a cap. Follow "What falls outside the questions" in `references/fixed-questions.md`.
 
 **SEC-17 Webhooks & Integrations** [A08; OWASP API10:2023]
