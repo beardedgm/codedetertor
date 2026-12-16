@@ -133,9 +133,14 @@ function agreement(a, b) {
   const setA = new Set(a.findings.map(findingKey));
   const setB = new Set(b.findings.map(findingKey));
   const shared = [...setA].filter((k) => setB.has(k));
+  // Reported, not a bar: of the findings both audits named the same way, how many got the same priority.
+  const priorityOf = (audit) => new Map(audit.findings.map((f) => [findingKey(f), f.priority]));
+  const priA = priorityOf(a);
+  const priB = priorityOf(b);
+  const priorityDiffers = shared.filter((k) => priA.get(k) !== priB.get(k)).map((k) => `${k}: ${priA.get(k)} against ${priB.get(k)}`);
   return {
     answers: { askedByBoth: both.length, same: both.length - differ.length, differ, onlyInFirst: [...mapA.keys()].filter((k) => !mapB.has(k)), onlyInSecond: [...mapB.keys()].filter((k) => !mapA.has(k)) },
-    findings: { first: setA.size, second: setB.size, inBoth: shared.length, onlyInFirst: [...setA].filter((k) => !setB.has(k)), onlyInSecond: [...setB].filter((k) => !setA.has(k)) },
+    findings: { first: setA.size, second: setB.size, inBoth: shared.length, samePriority: shared.length - priorityDiffers.length, priorityDiffers, onlyInFirst: [...setA].filter((k) => !setB.has(k)), onlyInSecond: [...setB].filter((k) => !setA.has(k)) },
   };
 }
 
