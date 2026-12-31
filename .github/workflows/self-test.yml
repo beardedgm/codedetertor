@@ -1,0 +1,31 @@
+name: self-test
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: self-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  self-test:
+    # A standard GitHub-hosted runner: free for a public repository. Do not move this to a self-hosted
+    # runner while the repository is public, because a pull request runs its own code here.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # The type-check test is skipped when tsc is not on PATH.
+      - run: npm install --global --ignore-scripts typescript@7.0.2
+      - run: tsc --version
+      - run: node scripts/self-test.mjs

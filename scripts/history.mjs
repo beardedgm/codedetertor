@@ -231,12 +231,17 @@ function recoverFromGit(data) {
       const shortHash = hash.slice(0, 12);
       const loc = parseLoc(where);
       const already = data.fixes.some((f) =>
-        (run && f.run === run && f.task === task && f.id === id)
+        // A fix recorded by record-fix is complete, even when it has since been given another place. A recovered
+        // one covers only its own line: a task that fixed two findings has a line for each.
+        (run && f.run === run && f.task === task && f.id === id && (!f.recovered || sameLoc(f.at, loc)))
         || (f.commit === shortHash && f.task === task && f.id === id && sameLoc(f.at, loc))
       );
       if (already) continue;
-      const entry = findEntry(data, id, loc) || addEntry(data, id, loc);
+      const known = findEntry(data, id, loc);
+      const entry = known || addEntry(data, id, loc);
       if (entry.status === 'open') entry.status = 'fixed';
+      // Tie it to its task, so recording the fix again reaches every finding of the task.
+      if (known || !linkedTo(data, run, task).some((e) => e.runs.length)) linkTask(entry, run, { task });
       data.fixes.push({ ...(run ? { run } : {}), task, id, at: loc, commit: shortHash, created: [], changed: [loc], renamed: [], recovered: true });
     }
   }
@@ -245,13 +250,13 @@ function recoverFromGit(data) {
 // Files git saw renamed since a commit: old path -> newest path.
 function renamesSince(commit) {
   if (!commit) return new Map();
-  const out = git(['log', '--diff-filter=R', '-M', '--name-status', '--format=', '--reverse', `${commit}..HEAD`]);
+  // -z: without it git quotes a name that has an accent, and the name no longer matches.
+  const out = git(['log', '--diff-filter=R', '-M', '--name-status', '-z', '--format=', '--reverse', `${commit}..HEAD`]);
   const map = new Map();
   if (!out) return map;
-  for (const line of out.split('\n')) {
-    const parts = line.split('\t');
-    if (parts.length !== 3 || !parts[0].startsWith('R')) continue;
-    const [, from, to] = parts.map(norm);
+  const parts = out.split('\0').map((part) => part.replace(/^\n+/, '')).filter(Boolean);
+  for (let i = 0; i + 2 < parts.length; i += 3) {
+    const [from, to] = [norm(parts[i + 1]), norm(parts[i + 2])];
     for (const [k, v] of map) if (v === from) map.set(k, to);
     if (!map.has(from)) map.set(from, to);
   }
@@ -719,7 +724,8 @@ function recordLinkedFix(data, run, task, linked, idArg, atArg) {
     entry.status = 'fixed';
     const loc = { file: entry.file, ...(entry.symbol ? { symbol: entry.symbol } : {}) };
     const fix = { run, task, id: entry.id, at: loc, commit, created, changed: [loc, ...(at && !sameLoc(at, loc) ? [at] : []), ...alsoChanged], renamed };
-    data.fixes = data.fixes.filter((f) => !(f.run === run && f.task === task && f.id === entry.id && sameLoc(f.at, loc)));
+    // The commit is usually made first, so its own line may already have been recovered, under the old name.
+    data.fixes = data.fixes.filter((f) => !(f.run === run && f.task === task && f.id === entry.id && (f.recovered || sameLoc(f.at, loc))));
     data.fixes.push(fix);
     recorded.push(fix);
   }

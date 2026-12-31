@@ -345,7 +345,7 @@ Fixes are built one task at a time. `fix` builds one and stops; `fix all` keeps 
 8. Runs `scripts/check-diff.mjs` against the snapshot. It rejects the fix if it:
    - skips, focuses, deletes, or moves tests out of the test folders (JavaScript, Python, Go and Rust forms)
    - adds `@ts-ignore` or `@ts-nocheck`, or any other suppression comment without a written reason
-   - changes a config file that can switch checks off (tsconfig, ESLint, test-runner, CI, git hooks) without the plan naming it
+   - changes, renames or removes a config file that can switch checks off (tsconfig, ESLint, test-runner, CI, git hooks) without the plan naming it
    - disables TLS checks, or uses `--no-verify` or `--passWithNoTests`
 
    It flags for your review any suppression that does carry a reason, removed assertions, empty catch blocks, and manifest changes. It never undoes anything that was in the snapshot.
@@ -459,7 +459,7 @@ To check the scripts on your own machine, with your own git and Node versions, r
 
 Two things check the skill, and neither is the skill grading its own work.
 
-**The scripts** are checked by `node scripts/self-test.mjs`, described above.
+**The scripts** are checked by `node scripts/self-test.mjs`, described above. GitHub Actions runs it on every pull request and on every push to `main` (`.github/workflows/self-test.yml`).
 
 **The instructions** were measured against a small test app with planted problems, decoys that look wrong and are not, and an answer key. Two separate agents each ran a full audit of it without seeing the key. That was done three times in December 2026, and the wording that made the two audits differ was fixed between runs.
 

@@ -101,9 +101,15 @@ const SUPPRESSIONS = [
 ];
 const hasReason = (text) => (text || '').replace(/[^\w\s]/g, ' ').trim().split(/\s+/).filter((w) => w.length > 1).length >= 3;
 
+// Skip and focus markers as test runners accept them: test.skip(, test.skip.each([...])(, it['skip'](, xit.each`...`(.
+// The same patterns are in collect-evidence.mjs; change both together.
+const CHAIN = String.raw`(?:\.\w+|\[\s*['"]\w+['"]\s*\])*`;
+const marker = (names, aliases) => new RegExp(String.raw`\b(?:it|test|describe|context|suite)${CHAIN}(?:\.(?:${names})|\[\s*['"](?:${names})['"]\s*\])${CHAIN}\s*[(\x60]|\b(?:${aliases})${CHAIN}\s*[(\x60]`);
+const TEST_SKIP = marker('skip|skipIf|runIf|fixme|todo', 'xit|xdescribe|xtest');
+const TEST_FOCUS = marker('only', 'fit|fdescribe');
 const FAIL_PATTERNS = [
-  ['adds a test skip', /\b(?:it|test|describe|context|suite)(?:\.\w+)*\.(?:skip|skipIf|runIf|fixme|todo)\s*\(|\b(?:xit|xdescribe|xtest)\s*\(/, true],
-  ['adds a test focus marker', /\b(?:it|test|describe|context|suite)(?:\.\w+)*\.only\s*\(|\b(?:fit|fdescribe)\s*\(/, true],
+  ['adds a test skip', TEST_SKIP, true],
+  ['adds a test focus marker', TEST_FOCUS, true],
   ['adds a Python test skip', /@pytest\.mark\.(?:skip|skipif|xfail)\b|\bpytest\.skip\s*\(|@unittest\.skip/, true],
   ['adds a Go test skip', /\bt\.Skip(?:Now|f)?\s*\(/, true],
   ['adds a Rust #[ignore]', /#\[ignore\]/, false],
@@ -140,51 +146,47 @@ function checkConfig(file) {
   else if (REVIEW_CONFIG.some((re) => re.test(file))) reviews.push(`${file} changes a manifest; confirm no check, script or threshold was weakened`);
 }
 
-const diff = git(['diff', baseTree, currentTree, '--unified=0', '--no-color', '--no-ext-diff', '-M']);
-let current = null;
-let renameFrom = null;
-let newLine = 0;
+// The names, modes and kinds of change come from git's NUL-separated list, never from the patch's headers:
+// a patch quotes a name with an accent and pads one with a space, and says nothing of a mode change or a
+// 100% rename beyond its headers. Each entry of the list is one section of the patch, in the same order
+// (two when a file changed type, such as a file replaced by a link).
+const DIFF = ['diff', '--no-ext-diff', '-M'];
+const sections = [];
 const touched = new Set();
+const raw = git([...DIFF, '--raw', '-z', baseTree, currentTree]).split('\0');
+for (let i = 0; i < raw.length && raw[i].startsWith(':');) {
+  const kind = raw[i].split(' ')[4][0];
+  const from = norm(raw[i + 1]);
+  const moved = kind === 'R' || kind === 'C';
+  const to = moved ? norm(raw[i + 2]) : from;
+  i += moved ? 3 : 2;
+  const file = ignoredPath(to) ? null : to;
+  sections.push(file);
+  if (kind === 'T') sections.push(file);
+  for (const f of [from, to]) if (!ignoredPath(f)) touched.add(f);
+  if (kind === 'D' && file && isTestFile(file)) fails.push(`${file} test file deleted`);
+  if (kind === 'R' && isTestFile(from) && !isTestFile(to)) fails.push(`${from} -> ${to} moves a test file out of the test paths`);
+}
+
+const diff = git([...DIFF, '--unified=0', '--no-color', '--submodule=short', baseTree, currentTree]);
+let section = -1;
+let current = null;
+let inHunk = false;
+let newLine = 0;
 for (const line of diff.split('\n')) {
-  if (line.startsWith('diff --git ')) { current = null; renameFrom = null; continue; }
-  if (line.startsWith('rename from ')) { renameFrom = norm(line.slice(12)); continue; }
-  if (line.startsWith('rename to ')) {
-    const to = norm(line.slice(10));
-    if (!ignoredPath(to)) {
-      touched.add(to);
-      if (isTestFile(renameFrom) && !isTestFile(to)) fails.push(`${renameFrom} -> ${to} moves a test file out of the test paths`);
-    }
-    continue;
-  }
-  if (line.startsWith('deleted file mode')) { current = '__deleted__'; continue; }
-  if (line.startsWith('--- ')) {
-    if (current === '__deleted__') {
-      const f = norm(line.slice(4).replace(/^a\//, ''));
-      if (!ignoredPath(f)) {
-        touched.add(f);
-        if (isTestFile(f)) fails.push(`${f} test file deleted`);
-      }
-      current = ignoredPath(f) ? null : f;
-    }
-    continue;
-  }
-  if (line.startsWith('+++ ')) {
-    const f = line.slice(4);
-    if (f !== '/dev/null') {
-      const p = norm(f.replace(/^b\//, ''));
-      current = ignoredPath(p) ? null : p;
-      if (current) touched.add(current);
-    }
-    continue;
-  }
+  // Lines of a file always start with +, -, a space or a backslash, so this can only be a header.
+  if (line.startsWith('diff --git ')) { section += 1; current = sections[section] ?? null; inHunk = false; continue; }
   const hunk = line.match(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/);
-  if (hunk) { newLine = Number(hunk[1]); continue; }
-  if (!current || current === '__deleted__') {
-    if (current === '__deleted__' && line.startsWith('-')) { /* lines of a deleted file */ }
-    continue;
-  }
-  if (line.startsWith('+')) { scanAdded(current, newLine, line.slice(1)); newLine++; }
-  else if (line.startsWith('-')) scanRemoved(current, line.slice(1));
+  if (hunk) { newLine = Number(hunk[1]); inHunk = true; continue; }
+  if (!inHunk) continue;
+  if (line.startsWith('+')) { if (current) scanAdded(current, newLine, line.slice(1)); newLine++; }
+  else if (line.startsWith('-')) { if (current) scanRemoved(current, line.slice(1)); }
+  else if (line.startsWith(' ')) newLine++;
+}
+if (section + 1 !== sections.length) {
+  // Never judge a change this script could not read in full.
+  process.stderr.write(`could not match the patch to its files (${section + 1} sections, ${sections.length} expected); nothing was judged\n`);
+  process.exit(2);
 }
 for (const f of touched) checkConfig(f);
 for (const [file, delta] of Object.entries(assertionDelta)) {

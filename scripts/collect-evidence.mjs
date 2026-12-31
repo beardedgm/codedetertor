@@ -585,7 +585,9 @@ function record(tool, status, extra = {}) {
       const file = save(`${manager}-audit.json`, r.stdout || r.stderr);
       const data = tryJson(r.stdout);
       const v = data && data.metadata && data.metadata.vulnerabilities;
-      record(`${manager} audit`, data ? 'ran' : 'error', { exit: r.code, file, counts: v || null });
+      // A failed request also answers in JSON, so only a count of vulnerabilities shows that the check happened.
+      if (v) record(`${manager} audit`, 'ran', { exit: r.code, file, counts: v });
+      else record(`${manager} audit`, r.timedOut ? 'timeout' : 'error', { exit: r.code, file, reason: 'no vulnerability counts came back, so nothing was checked; see file' });
     }
   } else {
     record(`${manager} audit`, 'skipped', { reason: `${lock} found; osv-scanner reads it, so rely on osv-scanner for known vulnerabilities` });
@@ -601,8 +603,20 @@ function record(tool, status, extra = {}) {
     vulns = 0;
     for (const res of data.results) for (const p of res.packages || []) vulns += (p.vulnerabilities || []).length;
   }
-  record('osv-scanner', data ? 'ran' : 'error', { exit: r.code, file, counts: { vulnerabilities: vulns } });
+  // Exit codes: 0 nothing found, 1 to 126 vulnerabilities found, 127 a general error, 128 no packages found.
+  if (r.code === 128) return record('osv-scanner', 'skipped', { exit: r.code, file, reason: 'it found no packages to check' });
+  if (!data || !('results' in data) || r.code === null) return record('osv-scanner', r.timedOut ? 'timeout' : 'error', { exit: r.code, file, reason: 'no results came back, so nothing was checked; see file' });
+  const counts = { vulnerabilities: vulns ?? 0 };
+  if (r.code > 126) return record('osv-scanner', 'partial', { exit: r.code, file, counts, reason: 'it stopped with an error, so some packages may not have been checked' });
+  record('osv-scanner', 'ran', { exit: r.code, file, counts });
 })();
+
+// Skip and focus markers as test runners accept them: test.skip(, test.skip.each([...])(, it['skip'](, xit.each`...`(.
+// The same patterns are in check-diff.mjs; change both together.
+const CHAIN = String.raw`(?:\.\w+|\[\s*['"]\w+['"]\s*\])*`;
+const marker = (names, aliases) => new RegExp(String.raw`\b(?:it|test|describe|context|suite)${CHAIN}(?:\.(?:${names})|\[\s*['"](?:${names})['"]\s*\])${CHAIN}\s*[(\x60]|\b(?:${aliases})${CHAIN}\s*[(\x60]`);
+const TEST_SKIP = marker('skip|skipIf|runIf|fixme|todo', 'xit|xdescribe|xtest');
+const TEST_FOCUS = marker('only', 'fit|fdescribe');
 
 // 8. Suppressions, skips, focus markers, empty catches (built in, no tool needed)
 (() => {
@@ -617,8 +631,8 @@ function record(tool, status, extra = {}) {
     ['ts-nocheck', /@ts-nocheck\b/],
     ['ts-expect-error', /@ts-expect-error\b/],
     ['eslint-disable', /eslint-disable(?:-next-line|-line)?\b/],
-    ['test-skip', /\b(?:it|test|describe|context|suite)(?:\.\w+)*\.(?:skip|skipIf|runIf|fixme|todo)\s*\(|\b(?:xit|xdescribe|xtest)\s*\(/, true],
-    ['test-only', /\b(?:it|test|describe|context|suite)(?:\.\w+)*\.only\s*\(|\b(?:fit|fdescribe)\s*\(/, true],
+    ['test-skip', TEST_SKIP, true],
+    ['test-only', TEST_FOCUS, true],
     ['empty-catch', /catch\s*(?:\([^)]*\))?\s*\{\s*\}/],
     ['tls-disabled', /rejectUnauthorized\s*:\s*false|NODE_TLS_REJECT_UNAUTHORIZED|verify\s*=\s*False|InsecureSkipVerify\s*:\s*true/],
     ['py-noqa', /#\s*noqa\b/],
