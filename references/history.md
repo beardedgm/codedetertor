@@ -43,7 +43,7 @@ It writes nothing. For each candidate it prints `seenBefore` and, when true, `wh
 | Output | What to do |
 |---|---|
 | `seenBefore: true` | Two looks have now reported it. It is a task: put it in `findings.json`. |
-| `seenBefore: false` | It is held. Put it in `advisories.json` with `"held": true`, adding `"challenge": "only"` when the challenge was the look that reported it or `"challenge": "also"` when both looks of a self-challenge reported it, and list it in Section 5 under "Held for a second look". |
+| `seenBefore: false` | It is held. Put it in `advisories.json` with `"held": true`, adding `"challenge": "only"` when the challenge was the look that reported it `"challenge": "deep"` when only a trouble spot search reported it, or `"challenge": "also"` when both looks of a self-challenge reported it, and list it in Section 5 under "Held for a second look". |
 | `refutedBefore: true` | An earlier audit proved this wrong. Re-check it against that reason before reporting it at all. |
 | `muted: true` | The developer muted this note. It stays muted and is not a second look. |
 
@@ -59,7 +59,7 @@ At the end of Stage 1 (once the challenge is written and every confirmed finding
 ]
 ```
 
-`challenge` says what the second look did with the finding: `"only"` when the challenge found it and the first look had missed it, `"also"` when both found it (the claim's result was "Already in the report"), `"out"` when the challenge was never asked for it: the finding rests on an analyzer's output or on running the project's own tests (a lint or type error, an unused export), is a failure of T1 to T6 however it was answered (a skipped test, a test with no assertion, a test that failed on its second run), or is a Pass 4 quality item. Any other finding is never `out`, even when a run also proves it. Leave it out for a finding the challenge could have reported and did not. The priority is read from the task ID (`P0-`, `P1-`, `P2-`); give `"priority"` only when the task ID does not start that way, or when one task fixes findings of different priority and this finding's own is lower than the task's.
+`challenge` says what the second look did with the finding: `"only"` when the challenge found it and the first look had missed it, `"also"` when both found it (the claim's result was "Already in the report"), `"out"` when the challenge was never asked for it: the finding rests on an analyzer's output or on running the project's own tests (a lint or type error, an unused export), is a failure of T1 to T6 however it was answered (a skipped test, a test with no assertion, a test that failed on its second run), or is a Pass 4 quality item. `"deep"` when only a trouble spot search found it (`references/challenge.md`). Any other finding is never `out`, even when a run also proves it. Leave it out for a finding the challenge could have reported and did not. The priority is read from the task ID (`P0-`, `P1-`, `P2-`); give `"priority"` only when the task ID does not start that way, or when one task fixes findings of different priority and this finding's own is lower than the task's.
 
 Then run (adding `--advisories` when Section 5 has advisory notes):
 
@@ -123,18 +123,20 @@ One audit does not see everything in the code, so a verdict needs to say how muc
 node "${CLAUDE_SKILL_DIR}/scripts/history.mjs" trust --run <run-id>
 ```
 
-Add `--second-look self` after a self-challenge. It reads `.audit/history.json`, writes nothing, and prints four sentences under `lines`. Copy them, as printed, under the verdict line of the report ("How far to trust it" in `references/report-template.md`), and show them with the verdict whenever it is shown. Never work one of these numbers out by hand, and never round, reword or leave out a poor one.
+Add `--second-look self` after a self-challenge. It reads `.audit/history.json`, writes nothing, and prints five sentences under `lines`. Copy them, as printed, under the verdict line of the report ("How far to trust it" in `references/report-template.md`), and show them with the verdict whenever it is shown. Never work one of these numbers out by hand, and never round, reword or leave out a poor one.
 
 | Line | What it says | Where it comes from |
 |---|---|---|
-| Two looks | How many problems the first look found, how many the challenge found, how many both found, and how many the first look had missed. P0 and P1 are given separately, and so is the number held for a second look. | The `challenge` marks on this run's findings, plus the notes held for a second look. Pass 4 quality items (`QUAL-`) and findings marked `"out"` stay out, because the challenge is not asked for them. Carried findings and findings added later are not counted as the first look. |
+| Two looks | How many problems the first look found, how many the challenge found, how many both found, how many the first look had missed, and what searching the trouble spots again added. P0 and P1 are given separately, and so is the number held for a second look. | The `challenge` marks on this run's findings, plus the notes held for a second look. Pass 4 quality items (`QUAL-`) and findings marked `"out"` stay out, because the challenge is not asked for them. Carried findings and findings added later are not counted as the first look. |
 | Found again | The repeat rate: of the known problems still in the code, the share this run found by itself. | The carry-forward results. |
 | Still unfound | An estimate of how many more problems of the same kind neither look found, with a likely range, and the share of the estimated total that was found. | The overlap between the two looks (below). |
 | P2 backlog | How many P2 findings this audit recorded, against the audits before it. | The task IDs recorded with each run. |
+| Serious problems | How many P0 and P1 findings this audit recorded, against the audits before it. It shows whether the code is getting closer to the verdict, including while the verdict stays "Fixes remaining". | The same. |
 
 **The estimate.** If two independent looks at the same code find many of the same problems, little is left; if they find mostly different ones, much is. With `n1` problems found by the first look, `n2` by the challenge and `m` by both, the estimated total is `(n1 + 1)(n2 + 1) / (m + 1) - 1` (the two-sample capture-recapture estimate in Chapman's form), and what is still unfound is that total less the problems found. It is a rough measure, and the report must not present it as more:
 - It tends to run low. Easy problems are found by both looks and hard ones by neither, which makes the overlap look better than it is. A study of this method on software inspections found that with few reviewers it can underestimate substantially ("A comprehensive evaluation of capture-recapture models for estimating software defect content", IEEE Transactions on Software Engineering 26(6), 2000).
 - With fewer than 7 problems found by both looks the script marks it `weak` and the line says to treat it as a rough guide. That cutoff is the script's own.
+- What only a trouble spot search found (`"deep"`) is in neither look, because that search was told what was known. It is taken off what is still unfound.
 - With nothing found by both looks, or nothing found by one of them, there is no estimate, and the line says why.
 - After a self-challenge there is no estimate, and the line says why: what one reviewer finds twice says nothing about what it missed both times.
 

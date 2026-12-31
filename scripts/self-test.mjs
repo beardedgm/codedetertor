@@ -781,7 +781,7 @@ check('trust: the two looks are counted from the challenge marks, and quality-to
   assert(t.unfound.total === 16.5 && t.unfound.found === 12 && t.unfound.unfound === 5 && t.unfound.low === 0 && t.unfound.high === 12, `the estimate is wrong: ${JSON.stringify(t.unfound)}`);
   assert(t.unfound.basis === 'weak' && t.unfound.foundShare === 0.73, `basis or share is wrong: ${JSON.stringify(t.unfound)}`);
   assert(t.backlog.byPriority.P0 === 1 && t.backlog.byPriority.P1 === 1 && t.backlog.byPriority.P2 === 12, `priorities were not read from the task IDs: ${JSON.stringify(t.backlog)}`);
-  assert(t.lines.length === 4 && t.lines[0].includes('found 9 problems') && t.lines[0].includes('3 that it had missed') && t.lines[2].includes('about 5 more') && t.lines[2].includes('rough guide'), `the sentences are wrong: ${JSON.stringify(t.lines)}`);
+  assert(t.lines.length === 5 && t.lines[0].includes('found 9 problems') && t.lines[0].includes('3 that it had missed') && t.lines[2].includes('about 5 more') && t.lines[2].includes('rough guide'), `the sentences are wrong: ${JSON.stringify(t.lines)}`);
   assert(![0x2014, 0x2013].some((code) => t.lines.join(' ').includes(String.fromCharCode(code))), 'a sentence contains a long dash');
   const self = trustOf(repo, 'r1', ['--second-look', 'self']).json;
   assert(self.lines[2].includes('same agent') && self.lines[2].startsWith('Still unfound: no estimate') && self.unfound.basis === 'none', `a self-challenge still gave an estimate: ${self.lines[2]}`);
@@ -905,6 +905,33 @@ check('second look: held notes are recorded with the look that found them and co
   assert(sc.first === 4 && sc.second === 1 && sc.both === 1 && sc.held === 2, `held notes of a self-challenge were counted wrongly: ${JSON.stringify(sc)}`);
   const bad = strictRun(identityRepo('held-bad'), 'r1', [{ ...A, task: 'P2-01', challenge: 'maybe' }]);
   assert(bad.code === 2 && bad.out.includes('"out"'), `a wrong mark was accepted, or the message does not name "out": ${bad.out}`);
+});
+
+check('trust: the number of P0 and P1 findings is compared with the audits before', () => {
+  const repo = identityRepo('serious');
+  strictRun(repo, 'r1', [{ ...A, task: 'P0-01' }, { ...B, task: 'P1-01' }, ...many('SEC', 2)]);
+  assert(trustOf(repo, 'r1').json.lines[4] === 'Serious problems: 2 P0 or P1 findings recorded in this audit. There is no earlier audit to compare with.', `the first audit: ${trustOf(repo, 'r1').json.lines[4]}`);
+  strictRun(repo, 'r2', [{ ...B, task: 'P1-01' }]);
+  strictRun(repo, 'r3', many('SEC', 3));
+  const line = trustOf(repo, 'r3').json.lines[4];
+  assert(line.startsWith('Serious problems: no P0 or P1 finding recorded in this audit. That is down from 1 in the audit before (r2).') && line.includes('oldest first: 2, 1.'), `the trend is wrong: ${line}`);
+  assert(trustOf(repo, 'r2').json.lines[4].startsWith('Serious problems: 1 P0 or P1 finding recorded in this audit. That is down from 2'), 'the second audit is wrong');
+});
+
+check('trust: what the trouble-spot search found stays out of the two looks and is taken off the estimate', () => {
+  const base = [...many('SEC', 8, { challenge: 'also' }), ...many('ARCH', 4), ...many('PERF', 6, { challenge: 'only' })];
+  const plainRepo = identityRepo('deep-none');
+  strictRun(plainRepo, 'r1', base);
+  const plain = trustOf(plainRepo, 'r1').json;
+  const repo = identityRepo('deep');
+  const rec = runWithNotes(repo, 'r1', [...base, { ...B, task: 'P1-01', challenge: 'deep' }], [{ id: 'SEC-14', file: 'src/store.js', symbol: 'saves.flush', held: true, challenge: 'deep' }]);
+  assert(rec.code === 0 && rec.json.advisories.filter((a) => a.held === 'deep').length === 1, `the "deep" mark was refused or not kept: ${rec.out}`);
+  const t = trustOf(repo, 'r1').json;
+  for (const key of ['first', 'second', 'both', 'missedByFirst']) assert(t.looks.comparable[key] === plain.looks.comparable[key], `the search changed "${key}" of the two looks: ${JSON.stringify(t.looks.comparable)}`);
+  assert(t.looks.p0p1.first === 0 && t.looks.p0p1.second === 0, `a deep P1 was counted as one of the two looks: ${JSON.stringify(t.looks.p0p1)}`);
+  assert(t.looks.deep.found === 2 && t.looks.deep.p0p1 === 1 && t.lines[0].includes('found 2 more problems, 1 of them P0 or P1'), `the search is not reported: ${t.lines[0]}`);
+  assert(plain.unfound.unfound === 3 && t.unfound.unfound === 1 && t.unfound.high === plain.unfound.high - 2 && t.unfound.low === Math.max(0, plain.unfound.low - 2), `the estimate still counts what the search found: ${JSON.stringify([plain.unfound, t.unfound])}`);
+  assert(!plain.lines.join(' ').includes('trouble spots') && plain.looks.deep === undefined, 'a run with no such search mentions one');
 });
 
 // ---- names git quotes or pads, moved and disabled config, and the less common ways to write a skip ----
