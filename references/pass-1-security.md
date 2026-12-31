@@ -123,7 +123,7 @@ Caveat: a secret or unguessable webhook URL is not authentication. Only a verifi
 ## Consistency & supply chain
 
 **SEC-18 Concurrency & Consistency** [A06]
-This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these six questions and no others. Each is answered by a trace: Holds names the mechanism and its line; Fails names the lines that show it.
+This item is asked as fixed questions. Read `references/fixed-questions.md` first. Ask these twelve questions and no others. Each is answered by a trace: Holds names the mechanism and its line; Fails names the lines that show it.
 
 Of each critical path that creates, changes or deletes stored data (the list in `.audit/context.md`):
 
@@ -148,11 +148,27 @@ Of each scheduled job, timer or queue worker that writes (found by search):
 |---|---|---|
 | J1 | It cannot do the same work twice when two instances are live or one run overlaps the next: a lease, a claimed-row update, or work that is the same done once or twice. | The trigger, and the write that would happen twice. |
 
-Pin a failure of W1, W2 or W3 to the critical path's starting point, and of J1 to the job's definition: the function that does its work, not the timer or queue call that starts it. Pin a failure of L1 or L2 to the lock itself, with its name as the code writes it: the file that declares the name, or, when the name is written where the lock is taken, the function that takes it (the first in path order when several do).
+Of each background saver in client code, the code that sends a user's edits without waiting for them to press a button each time, or keeps them to send later: an autosave, a save queue, an offline outbox, a draft store, an upload queue (found by search). The unit is the function that starts the send. Screens that share one saver are one unit; a screen that saves its own way is another.
+
+| | Holds when | A failure shows |
+|---|---|---|
+| E1 | From the moment the user makes an edit until the server confirms it, a copy that outlives the page is kept on the device, and the next visit sends it or offers it. This covers an edit that is waiting, one that is being sent, and one that waits behind another. A handler that runs as the page closes is not enough by itself: a phone can end a page without running it. The kept copy is removed only when that edit itself is confirmed, never when some other save of the same record is (a change of view, a save made before the copy was restored). | The moment with no kept copy, and what the user loses if the page ends then. |
+| E2 | An edit made while an earlier save is on its way is still sent afterwards. The answer to the earlier save does not mark it saved, clear it or draw over it. | The line that clears or replaces it. |
+| E3 | When another device or tab has saved first, neither side's work disappears without a word: the two are merged from a base that is still the right one, also after a save that took several rounds or carried several records at once, or the save is refused and both versions are kept or shown. | The version that is lost, and the step that loses it. |
+| E4 | An answer or a read that arrives late never replaces something newer: the code compares a version or an order before it applies what came back. | The read, the newer state, and the line that overwrites it. |
+| E5 | A save belongs to the account and the record it was made for. Signing out, switching account, opening another record or deleting this one while it is on its way cannot send it, keep it or show it under another. Code that waits for an answer and then acts on "the open one" reads which one that is after the wait. | Where the account or record is read after the edit was made and not taken from the edit. |
+| E6 | A save that fails, is refused, or lands without its answer arriving leaves the edit kept and the user told, and sending it again cannot put its older value over a newer one. | The path where the edit is dropped or stays silent, or the resend that overwrites. |
+
+A form that saves only when the user presses a button and stays open until the answer comes is not a background saver. When the client's code is not in the repository, these questions are Not Applicable; when it has no such saver, write the search and "0 found".
+
+Pin a failure of W1, W2 or W3 to the critical path's starting point, and of J1 to the job's definition: the function that does its work, not the timer or queue call that starts it. Pin a failure of L1 or L2 to the lock itself, with its name as the code writes it: the file that declares the name, or, when the name is written where the lock is taken, the function that takes it (the first in path order when several do). Pin a failure of E1 to E6 to the saver: the function that starts the send.
 
 - **One instance only.** When W3, L2 or J1 fails only because the protection lives in one process, and `.audit/context.md` records that the project runs a single instance, record a Decision Needed in place of a task: ask whether that will stay true, including the moment a deploy overlaps the old instance with the new.
 - **Priority** follows the task schema, by reachable consequence. A P0 or P1 needs the verifier's Survives like any other.
-- **Outside these questions:** state in the client that goes stale between tabs or devices, an answer that arrives out of order in the interface, a race on a path that is not on the list. Follow "What falls outside the questions" in `references/fixed-questions.md`. If it is on a listed critical path's write, it is the answer to W1 or W2 and belongs there.
+- **A lost edit** is P1 when the user's work, or a choice about who may see something, is gone or undone with no message in a situation ordinary use reaches (a slow connection, a locked phone, two devices). It is P2 when the screen showed the edit as not saved, or a copy is kept that the user can get back.
+- **Where the project chose the rule** (its documents or a recorded decision say that this device's value wins, for example), E3 is not a finding. Say what the rule costs, and list it under Decisions Needed when the person losing the work is told nothing and no decision covers that.
+- **Where the cause is the server's write** (it has no version check, so no client could notice), it is a failure of W1, and E3 fails with it: its evidence says "follows W1" and it shares that task.
+- **Outside these questions:** something the screen only displays that goes stale or arrives out of order, a race on a path that is not on the list. Follow "What falls outside the questions" in `references/fixed-questions.md`. If it is on a listed critical path's write, it is the answer to W1 or W2 and belongs there.
 
 **SEC-19 Software Supply Chain** [A03]
 - Lockfile present, committed, and resolving to the expected registry only.

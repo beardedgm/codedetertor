@@ -51,9 +51,9 @@ They are kept as a list in `.audit/context.md`, shared by every run (format in `
 
 ## Units found by search
 
-Some questions are asked of things the code itself lists: locks and leases, scheduled jobs and workers, saved formats, process entry points, endpoints of a kind an item names. They need no list in `.audit/context.md`, because the same search finds the same units every time.
+Some questions are asked of things the code itself lists: locks and leases, scheduled jobs and workers, background savers in the client, saved formats, process entry points, endpoints of a kind an item names. They need no list in `.audit/context.md`, because the same search finds the same units every time.
 
-- Find them in Phase 0 from the code that defines them: the scheduler's table, a worker's registration, each lock or lease by its name. A unit is the thing itself, counted once, however many places use it.
+- Find them in Phase 0 from the code that defines them: the scheduler's table, a worker's registration, each lock or lease by its name, each function that sends or stores a user's edits. A unit is the thing itself, counted once, however many places use it.
 - Write the search beside what it found, in the line under the report's Fixed Questions table (the pattern searched for, or the file read), so the next audit and the challenge repeat it and not a different one.
 - Every unit found is asked about. None is left out because it looks safe.
 - **An endpoint is named by its method and path,** written `POST /password-resets`: the method in capitals, one space, then the path exactly as the code writes it where the route is registered, with no prefix added from where a router is mounted. Its file is the file that registers the route. Write it this way in the table, in the task and in `findings.json`, whether or not the handler has a name of its own.

@@ -29,6 +29,7 @@ The developer can drop this at `.audit/context.md` to sharpen the investigation.
 - Known concerns or recent incidents:
 - Production services that must never be touched:
 - Areas out of scope:
+- Release plans (who gets it first, when it opens to everyone, when it takes payments, and any switch that turns these on):
 - Network tools allowed (public vulnerability databases): <yes | no>
 - Audit without these tools (the developer's choice, with the date): <tool names, or "none">
 - `.audit/` added to `.prettierignore` (asked once, only when the project uses Prettier): <yes | no | not needed>
@@ -137,13 +138,17 @@ Write `code-health-report.md` in the current run's folder (`.audit/runs/<run-id>
 ```markdown
 # <Project Name>: Code Health & Self-Remediation Plan
 
+## Can I release this?
+<The release answer, in the format and by the rules of `references/release.md`. Until the audit is complete: "Not yet: the audit is not finished." Under it, one line for each release check: date, commit, answer.>
+
 **Verdict:** <Audit in progress (Pass N of 4, Challenge, or Carry-forward) | Standard met | Standard met, with gaps | Fixes remaining>: <one line with the evidence and always the P2 backlog, e.g. "no P0 or P1 after a fresh audit and its challenge; 31 of 48 gated items passed, 7 with P2 backlog only, 7 not applicable, 2 confirmed by developer (SEC-15, ARCH-06), 1 accepted and reconfirmed today (SEC-16); P2 backlog 12 open (19 at the last audit); at commit abc123 on 2026-11-06", or open task counts by priority, or "All P0 and P1 findings fixed through commit def456; P2 backlog 12 open; run /codedetective new to confirm the standard is met">
 
-**How far to trust it** (the four lines printed by `history.mjs trust` once the audit is complete, copied as printed; see `references/history.md`):
+**How far to trust it** (the five lines printed by `history.mjs trust` once the audit is complete, copied as printed; see `references/history.md`):
 - Two looks: <what the first look and the challenge each found, and how much they overlapped>
 - Found again: <the repeat rate>
 - Still unfound: <the estimate, or why there is none>
 - P2 backlog: <P2 findings in this audit, against earlier audits>
+- Serious problems: <P0 and P1 findings in this audit, against earlier audits>
 
 The verdict line counts tasks and these lines count findings. One task can fix several findings, so the two numbers may differ; where both are shown, say so once.
 
@@ -158,6 +163,7 @@ The verdict line counts tasks and these lines count findings. One task can fix s
 - Pass 3: <...>
 - Pass 4: <...>
 - Challenge: <not started | in progress, areas done: <list> | done on <date>: n areas, n claims, n missed by the first look | self-challenge on <date> (no separate reviewer available) | not run (older version)>
+- Trouble spots: <not decided yet | none | <area>: <n> rounds, <n> more P0 or P1, finished; one entry for each | <area>: still finding serious problems after three rounds | not run (no separate reviewer available)>
 - Full report presented: <date, or "not yet">
 - Decisions: <n waiting on the developer | all answered on date>
 - External reviews: <none | date, name, n claims: n confirmed (n missed by the audit), n already in the report, n refuted, n not settled>
@@ -259,6 +265,7 @@ Rows cover every gated checklist item, every non-advisory item of each loaded st
 | ARCH-05 | C2 | CP-02 Campaign ownership check | Fails | P2-07: no test fails when the check is removed |
 | SEC-18 | W1 | CP-05 Save a campaign | Holds | conditional write on `version` (`server/src/campaigns/service.js` L88) |
 | SEC-18 | J1 | job: nightly storage recount (`server/src/jobs/recount.js#run`) | Fails | P1-03: no lease; two instances both run it |
+| SEC-18 | E1 | saver: board autosave (`client/src/board/autosave.js#flush`) | Fails | P1-05: nothing is kept while the save is on its way |
 | SEC-16 | A1 | endpoint: POST /password-resets (`server/src/routes/auth.js`) | Fails | P1-04: no limiter before the mail is sent |
 | SEC-16 | A2 | endpoint: POST /password-resets (`server/src/routes/auth.js`) | Fails | P1-04: follows A1 |
 | ARCH-02 | B1 | CP-04 Plan change by webhook | Not Applicable | the caller is the payment provider; its code is not in the repository |
@@ -300,6 +307,13 @@ The second, independent look that ends every audit (`references/challenge.md`). 
 | server/routes | 14 of 14 | separate | 5 | 1 | 2 | 2 | 0 | 0 |
 | client/src | 96 of 96 | separate | 2 | 0 | 1 | 1 | 0 | 0 |
 
+When there were trouble spots, one row per area and round:
+
+| Trouble spot | Round | New P0 or P1 | Other results | Next |
+|---|---|---|---|---|
+| client/src/saving | 1 | 2 (CH-31, CH-33) | 1 refuted | another round |
+| client/src/saving | 2 | 0 | 1 held P2 | finished |
+
 Then every claim:
 
 | CH | Claim, in one line | Checklist ID | Result | Task or reason |
@@ -325,19 +339,20 @@ Written when the run reaches Stage 9 (Finished), once every queued fix is resolv
 
 When the audit is complete, show this in the conversation, in this order. It is the whole picture the developer decides from, so list every queued task and never cut it down to highlights. Keep each row short; the full traces and tool excerpts stay in the report file.
 
-1. **Verdict:** the verdict line, then **How far to trust it**: the four lines from `history.mjs trust`, as printed, each on its own line. Never drop one, and never reword a poor number into a better-sounding one.
-2. **At a glance:** task counts by priority (P0, P1, and the P2 backlog), how many confirmed P2s are held for a second look, what the challenge did (areas challenged, claims returned, and how many proven problems the first look had missed), how many items are Probable or Unverified, how many decisions are waiting on the developer, how many advisory notes there are (naming how many recurred if `advisoryCounts.recurring > 0`, e.g. "12 advisory notes, 3 recurring"), and what was examined: the four passes, the stack references loaded, and how many source files were read out of the inventory (for example "412 of 412 files").
-3. **P0 Critical**, then **P1 High**, then **P2 backlog:** one table for each, with every task in queue order. A priority with no tasks says "None". Above the P2 table, say in one line that these are real and worth fixing but do not hold the verdict.
+1. **Can I release this?** The release answer with its launch list, as written in the report (`references/release.md`). It comes first because it is what the developer came to find out.
+2. **Verdict:** the verdict line, then **How far to trust it**: the five lines from `history.mjs trust`, as printed, each on its own line. Never drop one, and never reword a poor number into a better-sounding one.
+3. **At a glance:** task counts by priority (P0, P1, and the P2 backlog), how many confirmed P2s are held for a second look, what the challenge did (areas challenged, claims returned, and how many proven problems the first look had missed), how many items are Probable or Unverified, how many decisions are waiting on the developer, how many advisory notes there are (naming how many recurred if `advisoryCounts.recurring > 0`, e.g. "12 advisory notes, 3 recurring"), and what was examined: the four passes, the stack references loaded, and how many source files were read out of the inventory (for example "412 of 412 files").
+4. **P0 Critical**, then **P1 High**, then **P2 backlog:** one table for each, with every task in queue order. A priority with no tasks says "None". Above the P2 table, say in one line that these are real and worth fixing but do not hold the verdict.
 
    | Task | What is wrong | Where | Evidence |
    |---|---|---|---|
    | P0-01 (SEC-03) | Any signed-in user can read another tenant's invoices | server/routes/invoices.js :: getInvoice | Trace: the request's ID reaches `Invoice.findById` with no owner check. Verifier could not refute it. |
 
    The row above is a format example only. Mark a task that came from the challenge with "(challenge)" after its ID. "What is wrong" is one plain sentence a developer outside the project would understand. "Evidence" names the kind of proof and its key fact: the tool and what it reported, the trace's source and sink, the failing test, or the measurement.
-4. **Not proven yet:** every Probable and Unverified item, with its ID, what was seen, and the step that would settle it.
-5. **Waiting on you:** every Decision Needed and every question only the developer can answer, each with the choice or fact needed. Then **your earlier decisions**, as the table from section 4: each one with what the code says now, any conflict with another decision, and a keep or reconsider recommendation, Reconsider and conflicts first.
-6. **Not checked:** any files or areas that were not examined and why; each tool that was missing or skipped, with the checklist items it left unproven and how to get it (from the evidence summary); checks that did not happen; and technologies checked only against the general checklists.
-7. **Where the full report is:** the path to `code-health-report.md`, and one line saying that nothing has been changed and nothing will be planned or fixed until they ask.
+5. **Not proven yet:** every Probable and Unverified item, with its ID, what was seen, and the step that would settle it.
+6. **Waiting on you:** every Decision Needed and every question only the developer can answer, each with the choice or fact needed. Then **your earlier decisions**, as the table from section 4: each one with what the code says now, any conflict with another decision, and a keep or reconsider recommendation, Reconsider and conflicts first.
+7. **Not checked:** any files or areas that were not examined and why; each tool that was missing or skipped, with the checklist items it left unproven and how to get it (from the evidence summary); checks that did not happen; and technologies checked only against the general checklists.
+8. **Where the full report is:** the path to `code-health-report.md`, and one line saying that nothing has been changed and nothing will be planned or fixed until they ask.
 
 Record the date in the Progress section ("Full report presented"). If the conversation ends before the developer has seen it, present it again when they next run `/codedetective` or `/codedetective resume`.
 
@@ -361,10 +376,10 @@ Shown once every P0 and P1 task is resolved or accepted (or skipped straight to 
 1. **Stage Progress Banner** (`Stage 5 of 9 · P0/P1 Complete`).
 2. **P0/P1 Milestone:** plain confirmation ("All `<n>` P0 and `<m>` P1 findings from run `<run-id>` are fixed and proved"), with a compact PR table (`Task | PR | Status (merged / open + checks) | Commit`).
 3. **The verdict now:** "All P0 and P1 findings fixed through commit `<short hash>`; P2 backlog `<n>` open; run `/codedetective new` to confirm the standard is met", with one sentence on why only a fresh audit earns Standard met: the fixes changed code the audit never saw.
-4. **What still stands between this run and Standard met:** any Unverified tools, Probable items that could be P0 or P1, open Decisions, or self-challenge limits; or "Nothing but the confirming audit."
+4. **Next, the release check:** the launch list is done, so `/codedetective release` checks the fixes and everything that changed, and gives the release answer. Then what still stands between this run and Standard met, which a release does not wait for: any Unverified tools, Probable items that could be P0 or P1, open Decisions, or self-challenge limits; or "Nothing but the confirming audit."
 5. **Baseline-to-current analyzer delta:** key tool counts from `evidence/summary.*` vs. latest `evidence/after-*` run.
 6. **P2 backlog:** count of open P2 tasks, explicitly flagging any multi-run `still-open` P2s from Section 6, and one line saying they do not hold the verdict and are carried into the next audit if left.
-7. **Open Decisions (if any):** items still waiting in Section 4, followed by the next-step question (`Confirm with a new audit` via `/codedetective new`, `Work on the P2 backlog` via `/codedetective plan P2`, `Decisions`, or `Stop`).
+7. **Open Decisions (if any):** items still waiting in Section 4, followed by the next-step question (`Check that it is ready to release` via `/codedetective release`, `Work on the P2 backlog` via `/codedetective plan P2`, `Decisions`, or `Stop`).
 
 ### Stage 6 → 7: P2 Re-check Delta
 Placed right above the P2 group PR table when presenting `plans/p2-groups.md`:
@@ -393,7 +408,7 @@ Shown once every queued finding is resolved or accepted and all run pull request
    |---|---|---|---|---|
    | `<QUAL-NN>` | `<file :: symbol>` | `<3× since 2026-11-18>` | `<Recurring across 3 audits / adjacent file refactored in PR #N>` | `<~15 lines>` |
 
-7. **Report path & next-step choices:** path to `code-health-report.md`, then the Stage 9 question (`Confirm with a new audit` via `/codedetective new`, `Promote or mute Section 5 spotlight items` when rows are listed, or `Stop`).
+7. **Report path & next-step choices:** path to `code-health-report.md`, then the Stage 9 question (`Check that it is ready to release` via `/codedetective release`, or `Confirm with a new audit` via `/codedetective new` when that is done, `Promote or mute Section 5 spotlight items` when rows are listed, or `Stop`).
 
 ---
 
@@ -402,9 +417,11 @@ Shown once every queued finding is resolved or accepted and all run pull request
 Order tasks topologically: prerequisites (shared contracts, security boundaries) before the changes that depend on them. Keep each task to one reviewable diff, roughly a handful of files; split anything bigger. Formatting or style changes are always their own task.
 
 Priorities, by reachable consequence:
-- **P0 Critical:** demonstrated security boundary failure, proven data loss or corruption, severe service failure.
+- **P0 Critical:** demonstrated security boundary failure, proven data loss or corruption in ordinary use, severe service failure.
 - **P1 High Drag:** substantial usability degradation, measured performance bottleneck, a confirmed race condition whose result is lost or doubled data, money or access, a security control that is missing or weak where an attacker needs one more thing to turn it into a breach (a stolen database, many guesses, a second fault).
 - **P2 Hygiene & Architecture:** type strictness, contract parity, dead code, duplication, modernization, preventive maintenance.
+
+**Rare does not make permanent harm small.** A confirmed way to destroy for good what people had stored, let someone into another person's data, or take money that is not given back is never below P1, however unlikely the timing. Say how unlikely in the scenario. Rarity lowers a priority only when the harm can be undone, or is no more than the last few moments of someone's work. A fault in what should save the day (a backup that is reported good and is not) is judged by what it would fail to save. The launch list is decided the same way (`references/release.md`), so a finding that belongs on it is at least P1.
 
 The block below is a format template only. Do not report it, and do not assume any file, function or bug it implies exists. Always keep each task block in this multi-line format (never squash fields onto single pipe-delimited lines, so status tracking and automated parsing stay intact).
 
@@ -417,7 +434,7 @@ PROGRESS: <Queued | Planned | In progress | Done | Resolved: reason | Blocked: r
 PLAN: <plans/<file>.md in the run folder once a plan is approved, or "none">
 DELIVERY: <not delivered | branch <name>, commit <short hash> | PR #<n> open, merges by <GitHub auto-merge | the skill | the developer> | PR #<n> merged <short hash> | PR #<n> blocked: <reason>>
 CHECK_ID: <Checklist ID, e.g. SEC-03, or PROJ-NN for a project-specific finding>
-SOURCE: <"audit" | challenge (<area>, CH-NN) | carried (from <run-id>/<TASK-ID>) | external review (<name>, <date>, EXT-NN); in every case the evidence below is what the audit gathered itself>
+SOURCE: <"audit" | challenge (<area>, CH-NN) | trouble spot search (<area>, round <n>, CH-NN) | fix (found while planning or fixing <TASK-ID>) | carried (from <run-id>/<TASK-ID>) | external review (<name>, <date>, EXT-NN); in every case the evidence below is what the audit gathered itself>
 SUBSYSTEM: <Comma-separated list of affected areas>
 STANDARD: <Security: OWASP Top 10:2025 category and ASVS 5.0 chapter. Others: the source tag on the checklist item (a CWE ID or named practice from sources.md). PROJ-NN: the closest source, or "none">
 TARGET_SYMBOLS:
@@ -426,6 +443,8 @@ EVIDENCE:
   <File and line, plus tool output (exact command and short excerpt), a complete source-to-sink trace, a failing test, or a recorded measurement>
 VERIFIER:
   <Verdict from the refutation step and why the finding survived, or "n/a" for tool-backed P2 hygiene>
+SAME WEAKNESS:
+  <P0 and P1, filled in when planned ("Fix the whole problem" in references/fixing.md): the rule that was broken, in one sentence; the search; each place that has to keep it, with Holds or Fails and the line; or "no other place". "n/a" for a P2>
 FAILURE SCENARIO:
   <Triggering condition/input -> reachable execution path -> observed failure consequence>
 COMPATIBILITY & DATA IMPACT:

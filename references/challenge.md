@@ -7,6 +7,7 @@ Every audit ends with a challenge, after Pass 4 and before the report is shown. 
 - Who does it
 - The brief
 - Handling what comes back
+- Trouble spots: search again until nothing serious is left
 - Recording it
 - When no separate reviewer is available
 
@@ -40,7 +41,7 @@ Critical paths that start in this area: <each one's ID, name, starting point and
 means for it, copied from the list; or "none">.
 
 Other units in this area that fixed questions are asked of: <each lock or lease, scheduled job or
-worker, saved format, process entry point and listed endpoint the audit's search found here, with
+worker, background saver in the client, saved format, process entry point and listed endpoint the audit's search found here, with
 its file and name, and the search that found it; or "none">.
 
 Read every file in the area. Follow data and calls into the rest of the repository wherever you
@@ -87,13 +88,35 @@ A challenger's claim is a lead, never a fact, exactly like a claim from an outsi
 - Never soften, merge away or drop a miss. The count of misses is how the developer judges the first look.
 - If a challenger failed, or read fewer files than its area holds, run that area once more. If it still falls short, record the area as not challenged: a coverage row `CHALLENGE-<area>` with outcome Unverified and the reason.
 
+## Trouble spots: search again until nothing serious is left
+
+Serious problems cluster. Where two looks have just found several, a third usually finds more, and stopping there leaves them for the next audit to report as new. So when every claim has its result, search the trouble spots again before the challenge is finished.
+
+**What is a trouble spot.** An area of this audit where P0 or P1 problems were confirmed and at least one of these is true: there are two or more of them, or the challenge found one that the first look had missed. Problems that break the same rule across several areas (every one is about an edit lost on its way to the server) make one trouble spot of all the code that has to keep that rule. Decide it from this audit's findings only, never from an earlier run. With no trouble spot, say so in the Progress line and go on.
+
+**Each round.** Start one fresh subagent for each trouble spot, with the brief above, changed in two ways. Name the trouble spot's files as the area. After the facts about the project, add:
+
+```text
+These serious problems are already known here. Do not report them again: <one line each, with file
+and symbol, and no reasoning>.
+Look for other serious problems, the kind that loses or exposes data, takes the service down, or
+stops people working. Check first whether the rule behind each known problem is broken anywhere
+else in these files. Leave out anything smaller.
+```
+
+Handle what comes back exactly like the challenge's claims, verifier included, with `SOURCE: trouble spot search (<area>, round <n>, CH-NN)`. A P2 it reports is one look, and is held like any other.
+
+**When to stop.** A trouble spot is finished when a round confirms no new P0 or P1 there. Otherwise run another round for it, with the new problems added to the known list. Stop after three rounds in any case, and write "still finding serious problems after three rounds": tell the developer in the report that this part of the code needs a simpler design and not only more fixes, because patching what is found has not reached the bottom of it.
+
+These rounds add time only where serious problems were found. They never replace the challenge of the other areas. After a self-challenge there is no one separate to send: leave them out, and write "not run (no separate reviewer available)".
+
 ## Recording it
 
 - Write the Challenge section of the report (format in `references/report-template.md`): one row per area, then every claim with its result.
-- Fill in the `Challenge:` line in the Progress section.
+- Fill in the `Challenge:` and `Trouble spots:` lines in the Progress section. The challenge is not finished until both say so.
 - Update the queue, Checklist Coverage and the verdict. Then carry on to the end of the audit: the "Since last audit" comparison and the full report, which now includes what the challenge found.
-- When the run's findings are written for `history.mjs record-run`, mark each one the challenge reported: `"challenge": "only"` for a problem the first look had missed, `"challenge": "also"` for one that was already in the report. Mark `"challenge": "out"` only on a finding the challenge was never asked for: one that rests on an analyzer's output or on running the project's own tests (a lint or type error, an unused export), a failure of T1 to T6 however it was answered, or a Pass 4 quality item. Any other finding is never `out`, even when a run also proves it. Count a finding once, however many claims pointed at it. These marks are how the report measures what the second look added and estimates what both looks missed (`references/history.md`).
-- In the report shown to the developer, say how many areas were challenged, how many claims came back, and how many proven problems the first look had missed, and mark each task that came from the challenge.
+- When the run's findings are written for `history.mjs record-run`, mark each one the challenge reported: `"challenge": "only"` for a problem the first look had missed, `"challenge": "also"` for one that was already in the report. Mark `"challenge": "out"` only on a finding the challenge was never asked for: one that rests on an analyzer's output or on running the project's own tests (a lint or type error, an unused export), a failure of T1 to T6 however it was answered, or a Pass 4 quality item. Any other finding is never `out`, even when a run also proves it. Count a finding once, however many claims pointed at it. Mark `"challenge": "deep"` on a problem that only a trouble spot search found, held notes included: that search was told what was known, so it is not one of the two independent looks. These marks are how the report measures what the second look added and estimates what both looks missed (`references/history.md`).
+- In the report shown to the developer, say how many areas were challenged, how many claims came back, how many proven problems the first look had missed, and which trouble spots were searched again and what that added, and mark each task that came from the challenge.
 
 ## When no separate reviewer is available
 

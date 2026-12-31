@@ -28,7 +28,8 @@
 // finding (or advisory note) this run verified on its own. Output is JSON on stdout. It reads git and writes only
 // .audit/history.json. A finding the challenge reported also carries "challenge": "only" when the first look had
 // missed it, or "also" when the first look had found it too. A finding shown by a tool or a local run, which the
-// challenge does not repeat, carries "challenge": "out".
+// challenge does not repeat, carries "challenge": "out". One that only the repeat search of a trouble spot found
+// carries "challenge": "deep".
 //
 // second-look is run before record-run, on the P2 findings that only one look of this audit reported. For each it
 // says whether an earlier audit saw the same thing, as a finding or as an advisory note. One that was seen before
@@ -105,7 +106,7 @@ function covers(place, loc, created) {
 // ---- identity: what a finding has to look like so that it is written the same way every time ----
 const CANON_ID = /^[A-Z][A-Z0-9]*-[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const PRIORITIES = ['P0', 'P1', 'P2'];
-const CHALLENGE_MARKS = ['only', 'also', 'out'];
+const CHALLENGE_MARKS = ['only', 'also', 'out', 'deep'];
 // What a finding carries for one run besides its place: which look found it, and its priority when stated.
 const marks = (raw) => ({
   ...(CHALLENGE_MARKS.includes(raw.challenge) ? { challenge: raw.challenge } : {}),
@@ -141,7 +142,7 @@ function strictProblems(findings) {
     seenKeys.add(key);
     const anchor = anchorProblem(loc);
     if (anchor) problems.push(`${name}: ${anchor}`);
-    if (raw.challenge !== undefined && !CHALLENGE_MARKS.includes(raw.challenge)) problems.push(`${name}: "challenge" must be "only" (the first look missed it), "also" (both looks found it) or "out" (analyzer output, the project's own test runs or a quality item, which the challenge is not asked for); leave it out when the challenge could have reported the finding and did not`);
+    if (raw.challenge !== undefined && !CHALLENGE_MARKS.includes(raw.challenge)) problems.push(`${name}: "challenge" must be "only" (the first look missed it), "also" (both looks found it), "deep" (only a trouble spot search found it) or "out" (analyzer output, the project's own test runs or a quality item, which the challenge is not asked for); leave it out when the challenge could have reported the finding and did not`);
     if (raw.priority !== undefined && !PRIORITIES.includes(raw.priority)) problems.push(`${name}: "priority" must be P0, P1 or P2`);
   });
   return problems;
@@ -425,7 +426,7 @@ function recordRun() {
       if (adv.aliases.length && !sameLoc(loc, { file: adv.file, symbol: adv.symbol })) moveEntry(adv, loc);
       if (!adv.runs.includes(run)) adv.runs.push(run);
       // A confirmed P2 that only one look reported is held here until a second look reports it.
-      if (raw.held) { adv.held ||= {}; adv.held[run] = raw.challenge === 'only' ? 'challenge' : raw.challenge === 'also' ? 'both' : 'first'; }
+      if (raw.held) { adv.held ||= {}; adv.held[run] = raw.challenge === 'only' ? 'challenge' : raw.challenge === 'also' ? 'both' : raw.challenge === 'deep' ? 'deep' : 'first'; }
       advisoryReport.push({
         id: adv.id,
         at: showLoc({ file: adv.file, symbol: adv.symbol }),
@@ -608,14 +609,18 @@ function trust() {
   // This run's own look: not carried in by name, and not added after the run was recorded.
   const own = all.filter((x) => !x.row.carried && !x.row.added);
   // Pass 4 quality items rest on tool output and are not part of the challenge, so they stay out of the comparison.
-  const comparable = own.filter((x) => x.row.challenge !== 'out' && (x.row.challenge || !x.entry.id.startsWith('QUAL-')));
+  const comparable = own.filter((x) => x.row.challenge !== 'out' && x.row.challenge !== 'deep' && (x.row.challenge || !x.entry.id.startsWith('QUAL-')));
   const both = looks(comparable);
   // Confirmed P2s that only one look reported are held as advisory notes. They are still things a look found.
   const held = data.advisories.filter((a) => a.held && a.held[run] && !a.id.startsWith('QUAL-'));
   const heldByChallenge = held.filter((a) => a.held[run] === 'challenge').length;
   // After a self-challenge a note both looks reported is still held, because the two looks were one reviewer.
   const heldByBoth = held.filter((a) => a.held[run] === 'both').length;
-  both.first += held.length - heldByChallenge;
+  // The repeat search of the trouble spots was told what was already known, so it is neither of the two looks.
+  const deepFound = own.filter((x) => x.row.challenge === 'deep');
+  const heldByDeep = held.filter((a) => a.held[run] === 'deep').length;
+  const deep = { found: deepFound.length + heldByDeep, p0p1: deepFound.filter((x) => x.priority === 'P0' || x.priority === 'P1').length };
+  both.first += held.length - heldByChallenge - heldByDeep;
   both.second += heldByChallenge + heldByBoth;
   both.both += heldByBoth;
   both.missedByFirst += heldByChallenge;
@@ -623,6 +628,7 @@ function trust() {
   const serious = looks(comparable.filter((x) => x.priority === 'P0' || x.priority === 'P1'));
   // One reviewer looking twice finds the same things twice, so the overlap of a self-challenge estimates nothing.
   const unfound = selfLook ? { basis: 'none', found: both.first + both.second - both.both, why: 'the second look was made by the same agent' } : estimateUnfound(both);
+  if (deep.found && unfound.basis !== 'none') for (const key of ['unfound', 'low', 'high']) unfound[key] = Math.max(0, unfound[key] - deep.found);
   const summary = carrySummary(data, record);
   const repeat = summary.repeat;
   const known = repeat.foundAgainByThisRun + repeat.missedButStillThere;
@@ -630,12 +636,14 @@ function trust() {
   const byPriority = { P0: count(all, 'P0'), P1: count(all, 'P1'), P2: count(all, 'P2'), notRecorded: count(all, null) };
   const earlier = data.runs.slice(0, data.runs.indexOf(record)).slice(-5).map((r) => {
     const then = findingsOf(data, r.run);
-    return { run: r.run, p2: then.some((x) => x.priority) || !then.length ? count(then, 'P2') : null };
+    const known = then.some((x) => x.priority) || !then.length;
+    return { run: r.run, p2: known ? count(then, 'P2') : null, p0p1: known ? count(then, 'P0') + count(then, 'P1') : null };
   });
 
   const lines = [];
   lines.push(`Two looks: the first look found ${plural(both.first, 'problem', 'problems')} of the kind both looks search for. The second look, the challenge, found ${both.second}: ${both.both} that the first look also found, and ${both.missedByFirst} that it had missed.${
     serious.first + serious.second === 0 ? ' Neither look found a P0 or P1.' : ` Of the P0 and P1 problems, the first look found ${serious.first} and the second look found ${serious.second} (${serious.both} the same).`}${
+    deep.found ? ` Searching the trouble spots again found ${plural(deep.found, 'more problem', 'more problems')}, ${deep.p0p1 || 'none'} of them P0 or P1.` : ''}${
     held.length ? ` ${held.length} of all these ${held.length === 1 ? 'is' : 'are'} held as advisory notes until a second, separate look reports ${held.length === 1 ? 'it' : 'them'}.` : ''}${
     selfLook ? ' Both looks were made by the same agent.' : ''}`);
   if (!summary.complete) lines.push(`Found again: not final. ${plural(summary.carried.unresolved, 'carried finding still has', 'carried findings still have')} no result.`);
@@ -647,18 +655,21 @@ function trust() {
     lines.push(`Still unfound: no estimate, because ${unfound.why}. An estimate needs problems that both looks found.${unfound.why.includes('in common') ? ' With nothing in common between them, the number still unfound is probably large.' : ''}`);
   } else {
     lines.push(`Still unfound: about ${unfound.unfound} more of that kind (likely between ${unfound.low} and ${unfound.high}). The two looks together found ${unfound.found}, roughly ${Math.round(unfound.foundShare * 100)}% of what is estimated to be there. This is an estimate from how much the two looks overlapped, and it tends to run low.${
+      deep.found ? ` What searching the trouble spots again found (${deep.found}) is already taken off.` : ''}${
       unfound.basis === 'weak' ? ` Only ${both.both} ${both.both === 1 ? 'was' : 'were'} found by both looks, so treat it as a rough guide.` : ''}`);
   }
   const last = earlier[earlier.length - 1];
-  const against = !last ? ' There is no earlier audit to compare with.'
-    : last.p2 === null ? ` The audit before (${last.run}) did not record priorities, so there is nothing to compare with yet.`
-      : ` That is ${byPriority.P2 === last.p2 ? 'the same as' : byPriority.P2 < last.p2 ? `down from ${last.p2} in` : `up from ${last.p2} in`} the audit before (${last.run}).`;
+  const compare = (now, key) => !last ? ' There is no earlier audit to compare with.'
+    : last[key] === null ? ` The audit before (${last.run}) did not record priorities, so there is nothing to compare with yet.`
+      : ` That is ${now === last[key] ? 'the same as' : now < last[key] ? `down from ${last[key]} in` : `up from ${last[key]} in`} the audit before (${last.run}).`;
   const older = earlier.filter((r) => r.p2 !== null);
-  lines.push(`P2 backlog: ${plural(byPriority.P2, 'P2 finding', 'P2 findings')} recorded in this audit${held.length ? `, and ${held.length} more held for a second look` : ''}.${against}${older.length > 1 ? ` Earlier audits, oldest first: ${older.map((r) => r.p2).join(', ')}.` : ''}${byPriority.notRecorded ? ` ${plural(byPriority.notRecorded, 'finding has', 'findings have')} no priority recorded.` : ''}`);
+  lines.push(`P2 backlog: ${plural(byPriority.P2, 'P2 finding', 'P2 findings')} recorded in this audit${held.length ? `, and ${held.length} more held for a second look` : ''}.${compare(byPriority.P2, 'p2')}${older.length > 1 ? ` Earlier audits, oldest first: ${older.map((r) => r.p2).join(', ')}.` : ''}${byPriority.notRecorded ? ` ${plural(byPriority.notRecorded, 'finding has', 'findings have')} no priority recorded.` : ''}`);
+  const severe = byPriority.P0 + byPriority.P1;
+  lines.push(`Serious problems: ${severe ? plural(severe, 'P0 or P1 finding', 'P0 or P1 findings') : 'no P0 or P1 finding'} recorded in this audit.${compare(severe, 'p0p1')}${older.length > 1 ? ` Earlier audits, oldest first: ${older.map((r) => r.p0p1).join(', ')}.` : ''}`);
 
   const warnings = [];
   if (own.length && !heldByChallenge && !own.some((x) => x.row.challenge === 'only' || x.row.challenge === 'also')) warnings.push('no finding of this run carries a "challenge" mark; if the challenge confirmed any problem, add the marks with add-finding and run trust again');
-  process.stdout.write(`${JSON.stringify({ run, complete: summary.complete, looks: { comparable: both, p0p1: serious }, repeat, unfound, backlog: { byPriority, earlier }, lines, ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
+  process.stdout.write(`${JSON.stringify({ run, complete: summary.complete, looks: { comparable: both, p0p1: serious, ...(deep.found ? { deep } : {}) }, repeat, unfound, backlog: { byPriority, earlier }, lines, ...(warnings.length ? { warnings } : {}) }, null, 2)}\n`);
 }
 
 // Findings confirmed after the run was recorded: from an outside review, a decision, or work on a fix.

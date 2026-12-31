@@ -11,6 +11,7 @@ Think of `codedetective` as an automated principal engineer paired with a licens
 - It inspects the **entire** repository against a fixed, published standard, never against an AI's personal taste.
 - It **proves** every failure with analyzer output, complete traces, failing tests, or local measurements before queuing any work.
 - It **repairs** only what fails the standard, one approved, reviewable pull request at a time, guarded by regression tests and anti-gaming checks.
+- It **answers the question people actually have**, "is it safe to release?", in words a developer who cannot check the code can act on, with a short launch list that has an end.
 - And once nothing remains that fails the standard, **it says so and stops** instead of inventing busywork.
 
 ## Why Ordinary AI Reviews Break Down
@@ -32,6 +33,7 @@ Findings require concrete evidence, security and high-priority claims must survi
 ### 3. Built to converge, not loop forever
 - **Strict priority by consequence:** P0 (security/data-loss/outage), P1 (measured bottlenecks/races/usability damage), and P2 (hygiene above a clear materiality bar). P0 and P1 always land before P2 is re-checked and grouped.
 - **A verdict that can be reached:** `Standard met` is decided by P0 and P1. P2 findings are a counted backlog that is carried from audit to audit and never holds the verdict back.
+- **A release does not wait for a perfect audit:** every full audit finds something, so the way to "ready" is a fixed launch list and a small check of its fixes, never another full audit.
 - **The same questions every time:** the checks that depended most on a reviewer's eye ask fixed questions of a fixed list of critical paths, so two audits give the same answers and call the same problem by the same name.
 - **Non-blocking Advisory Notes:** Style opinions, cosmetic discrepancies, and sub-bar nits never block `Standard met` or clutter your PR queue, while cross-run **Seen** counts (plus optional muting) let recurring debt surface cleanly without alert fatigue.
 - **Deterministic memory:** `history.mjs` tracks findings, renames, follow-on regressions (`follows-fix`), comebacks, and fix loops (`circle`), stopping loops for a human decision instead of ping-ponging.

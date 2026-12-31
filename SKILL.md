@@ -1,7 +1,7 @@
 ---
 name: codedetective
 description: Evidence-backed code health audit and one-task-at-a-time remediation for a whole repository. Investigates security, data integrity, concurrency, performance, architecture, test integrity and maintainability, grounds findings in tool output and complete traces, has a verifier try to refute each finding, and queues small reviewed fixes toward clean, current, best-practice code. Use when the user runs /codedetective, asks for a full code audit, code health report, tech debt or security review of the whole repo, or wants to resume, plan or fix items from an earlier audit in .audit/. Not for fixing one known bug or reviewing a single diff.
-argument-hint: "[start | resume | new | pass <1-4> | plan [P0|P1|P2|TASK-IDs] | fix [TASK-ID] | fix all | fix batch <name> | review <file> | status]"
+argument-hint: "[start | resume | new | pass <1-4> | plan [P0|P1|P2|TASK-IDs] | fix [TASK-ID] | fix all | fix batch <name> | review <file> | release | status]"
 disable-model-invocation: true
 ---
 
@@ -65,7 +65,8 @@ The **current run** is the one named in `.audit/current-run`; if that file is mi
 | `/codedetective fix all` | Build everything that has an approved plan, in the plan's order, delivering each P0 or P1 task and each P2 group as its own pull request and going straight on to the next. Stops only at a problem. Needs `Delivery: automatic` (see Delivery). |
 | `/codedetective fix batch <name>` | Build every task in one approved P2 group back to back and deliver it as one pull request, stopping at the first problem. See Batch fixing. |
 | `/codedetective review <file>`, or a review pasted into the conversation | Take findings from outside (another reviewer, another AI, the developer's notes) into the current run. Each claim is checked against the code and proven or refuted before it can become a task. Read-only: changes no code. Complete runs only. With no file and nothing pasted, it writes a brief the developer can hand to an outside reviewer. Read `references/external-review.md`. |
-| `/codedetective status` | Summarize the current run's verdict and how far to trust it, progress, counts by tier, and queue state, and list past runs with their verdicts. End by naming the next step and its command. Change nothing. |
+| `/codedetective release` | Answer "can I release this?". With items still open on the launch list, it shows the list and what is left. With every item fixed, it runs the release check: a short, read-only check of the fixes and of everything that changed since the audit, not a new audit. Complete runs only. Read `references/release.md`. |
+| `/codedetective status` | Give the release answer, then summarize the current run's verdict and how far to trust it, progress, counts by tier, and queue state, and list past runs with their verdicts. End by naming the next step and its command. Change nothing. |
 
 `status` works on the current run at any time. `plan` and `fix` work only on a complete run, because the developer is promised the whole audit and its full report before any change is discussed. If either is invoked while the current run is unfinished, change nothing: say the audit has to finish first and how far it has got, and ask whether to continue it. There is no override, including for a serious finding. Fixing a run's queue can take days; starting a new run makes the new one current, and the old queue stays in history.
 
@@ -85,13 +86,14 @@ This file holds the rules that apply at every moment. The step-by-step detail is
 |---|---|---|
 | `references/audit.md` | Before Phase 0 of an audit, before `pass`, and when resuming an unfinished audit | Tell the developer what the audit needs; Gather tool evidence first; The audit runs straight through; Every audit covers the whole repository; Make coverage checkable; the phases; Stack reference files; Technologies without a stack file; Fixed-question checks; Checklist IDs; One problem, one finding; Verifier before queueing; Standards mapping; Performance; Judgment calls; Every finding must earn its place; P2 materiality floor; A P2 needs two looks; Proof of pass; End of the audit |
 | `references/decisions.md` | Before writing the final report, and at the decision step | Closing the gaps that code cannot; Settling a Probable item; Blocked tasks become decisions; Earlier decisions are re-evaluated; The decision step |
-| `references/fixing.md` | Before any plan and before any fix | Plan mode; Save approved plans; Single-task plan; What `plan` covers; A plan is a list of pull requests; Batch plan; Drift check; the twelve remediation steps; Proof of done; Fix review; Batch fixing; When the user asks for a commit, pull request or merge |
+| `references/fixing.md` | Before any plan and before any fix | Plan mode; Save approved plans; Single-task plan; What `plan` covers; A plan is a list of pull requests; Batch plan; Drift check; Fix the whole problem; the twelve remediation steps; Proof of done; Fix review; Batch fixing; When the user asks for a commit, pull request or merge |
 | `references/flow.md` | At every stop and on `resume` | The stages, where each one stops, what is asked there |
 | `references/delivery.md` | Before the first fix of a run | How every fix leaves as a pull request |
 | `references/pass-1-security.md` to `pass-4-quality.md` | In Phase 0, and again at the start of that pass | The checklist items |
 | `references/stack-*.md`, `references/tools-by-language.md` | With every pass, for each stack Phase 0 finds | Stack items, and read-only tools for other languages |
 | `references/fixed-questions.md` | In Phase 0, and before a pass that holds a fixed-question item | The rules for those items and the critical paths list |
-| `references/challenge.md` | After Pass 4 | The second, independent look |
+| `references/release.md` | Before writing the final report, at every stop after it, and for `release` | The release answer, the launch list and the release check |
+| `references/challenge.md` | After Pass 4 | The second, independent look, and the repeat search of trouble spots |
 | `references/history.md` | "A finding's identity" in Phase 0; the rest after the challenge, at the decision step and at each fix | The `history.mjs` commands |
 | `references/report-template.md` | Whenever the report is written or shown | Report structure, task format, context template |
 | `references/runs.md`, `references/external-review.md`, `references/sources.md` | When Audit runs, Modes or a checklist item points to them | Older runs, outside reviews, the standard behind each rule |
@@ -133,9 +135,13 @@ Only Confirmed issues, or preventive hardening you explicitly justify, may enter
 
 **The goal is the standard, then stop.** The checklists are a finite set of industry standards and best practices about how code is built, never about what it does or which features it has, and a codebase can fully meet them. Fix everything that fails them: P0 and P1 first, because they decide the verdict, then the P2 backlog. Once nothing is left, there is nothing left to do, and saying so is the correct result.
 
+## The release answer
+
+The developer's real question is whether it is safe to put this in front of people, and many of them cannot check the code themselves. So every complete report, and every stop after it, opens with a plain answer: **Ready to release**, **Ready once these are done**, or **Not yet**, with a short launch list of what could really hurt people, their data or their money, and everything else marked as able to wait. The rules are in `references/release.md`. The list is finite and is finished by fixing it and running the release check, never by auditing again until nothing is found. The verdict below measures the code against the standard. It supports the answer and does not replace it.
+
 ## Verdict
 
-Every report opens with a verdict, so reaching the standard is stated plainly instead of implied by an empty section. Gated items are every checklist item except the Pass 4 judgment criteria (`QUAL-11` to `QUAL-16`), plus any `PROJ-NN` findings. Each ends with one outcome, recorded in the Checklist Coverage section:
+Under the release answer, every report has a verdict, so reaching the standard is stated plainly instead of implied by an empty section. Gated items are every checklist item except the Pass 4 judgment criteria (`QUAL-11` to `QUAL-16`), plus any `PROJ-NN` findings. Each ends with one outcome, recorded in the Checklist Coverage section:
 
 | Outcome | Counts toward Standard met |
 |---|---|
@@ -159,9 +165,9 @@ Verdict levels:
 
 Write it as one line with the evidence behind it, and always with the P2 backlog, even when that is zero: "Standard met: no P0 or P1 after a fresh audit and its challenge; 31 of 48 gated items passed, 7 with P2 backlog only, 7 not applicable, 2 confirmed by developer (SEC-15, ARCH-06), 1 accepted and reconfirmed today (SEC-16); P2 backlog 12 open (19 at the last audit); at commit abc123 on 2026-11-06." Recompute the verdict at the end of every pass and every fix.
 
-**How far to trust it.** A verdict is one audit's result, and one audit does not see everything. Under the verdict line, every complete report says how far to trust it, in four lines printed by `scripts/history.mjs trust` (`references/history.md`): what the first look and the challenge each found and how much they overlapped, the repeat rate, an estimate of what is probably still unfound, and the P2 backlog against earlier audits. Copy the lines as printed. Never leave one out, work one out by hand, or soften a poor one: a healthy mark the developer cannot check is worth nothing.
+**How far to trust it.** A verdict is one audit's result, and one audit does not see everything. Under the verdict line, every complete report says how far to trust it, in five lines printed by `scripts/history.mjs trust` (`references/history.md`): what the first look and the challenge each found and how much they overlapped, the repeat rate, an estimate of what is probably still unfound, and the P2 backlog and the number of serious problems against earlier audits. Copy the lines as printed. Never leave one out, work one out by hand, or soften a poor one: a healthy mark the developer cannot check is worth nothing.
 
-Only an audit can confirm **Standard met**. When fixing closes the last open P0 or P1 task of a complete audit and their pull requests are merged, the verdict becomes "All P0 and P1 findings fixed through commit `<hash>`; P2 backlog `<n>` open; run `/codedetective new` to confirm the standard is met" (until then it names the pull requests still open), because fixes change code the audit never saw. A fresh run that finds no P0 or P1 is what earns the verdict. A verdict belongs to the commit that was audited: when backlog fixes land after a run was Standard met, keep the audited commit in the line and add how many fixes have merged since and that the next audit covers them.
+Only an audit can confirm **Standard met**. When fixing closes the last open P0 or P1 task of a complete audit and their pull requests are merged, the verdict becomes "All P0 and P1 findings fixed through commit `<hash>`; P2 backlog `<n>` open; run `/codedetective new` to confirm the standard is met" (until then it names the pull requests still open), because fixes change code the audit never saw. That is about the standard. For releasing, the next step is `/codedetective release`. A fresh run that finds no P0 or P1 is what earns the verdict. A verdict belongs to the commit that was audited: when backlog fixes land after a run was Standard met, keep the audited commit in the line and add how many fixes have merged since and that the next audit covers them.
 
 ## The audit
 
@@ -173,7 +179,7 @@ Plans are where the user reviews a fix before any code changes, so a plan must b
 
 **Planning comes after the report and the decisions.** Plan only on a complete run whose full report has been presented. Before writing a plan, check for open Decisions Needed or unanswered questions that affect the tasks being planned, and ask them first; a plan built on an unanswered decision is a guess. Leave out anything the developer accepted or corrected away.
 
-Read `references/fixing.md` before writing any plan. It holds plan mode, what each form of `plan` covers, batch plans and the drift check.
+Read `references/fixing.md` before writing any plan. It holds plan mode, what each form of `plan` covers, batch plans and the drift check. A P0 or P1 is never planned as the one place that was reported: first find every place that breaks the same rule ("Fix the whole problem").
 
 ## Remediation (fix mode only)
 
@@ -189,4 +195,4 @@ Read `references/fixing.md` before any fix, and take every task through its twel
 
 **Choices are asked with the question tool.** Whenever you offer the developer choices, use the agent's question tool, the one that shows a box of choices to pick from (`AskUserQuestion` in Claude Code): say where things stand in the message, then call the tool with two to four short options. Never write the choices as a numbered list in the message unless the agent has no such tool. The rules for labels, descriptions and the number of options are under How to ask in `references/flow.md`.
 
-The end of the audit is the one stop that is not a summary: present the full report as described under "End of the audit", opening with the Stage Progress Banner from `references/flow.md`. At every other stop, open with the Stage Progress Banner and give a short spoken-style summary (or the structured P0/P1 Milestone Report at Stage 5, P2 Re-check Delta at Stage 6 → 7, or Run Closeout Report at Stage 9 from `references/report-template.md`): which run you are working in (and whether it is new or resumed), where things stand, the current verdict, what changed since the last stop, any Decisions Needed that are waiting on the user, and what comes next, pointing to the report file for detail. End every stop with a question offering the next steps, with the command named beside each choice. Never end with just a list of commands to type, and never end a stop with no next step at all. During planning and remediation, that question is the next-step question (see Remediation). Say plainly what was not checked and why; the user needs to know the gaps as much as the findings.
+The end of the audit is the one stop that is not a summary: present the full report as described under "End of the audit", opening with the Stage Progress Banner from `references/flow.md` and then the release answer. At every other stop, open with the Stage Progress Banner, say the release answer in a sentence with how many launch items are left, and give a short spoken-style summary (or the structured P0/P1 Milestone Report at Stage 5, P2 Re-check Delta at Stage 6 → 7, or Run Closeout Report at Stage 9 from `references/report-template.md`): which run you are working in (and whether it is new or resumed), where things stand, the current verdict, what changed since the last stop, any Decisions Needed that are waiting on the user, and what comes next, pointing to the report file for detail. End every stop with a question offering the next steps, with the command named beside each choice. Never end with just a list of commands to type, and never end a stop with no next step at all. During planning and remediation, that question is the next-step question (see Remediation). Say plainly what was not checked and why; the user needs to know the gaps as much as the findings.

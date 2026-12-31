@@ -1,6 +1,6 @@
 # codedetective
 
-A Claude Code skill that holds a codebase to a fixed, published standard: it audits the whole repository, proves each problem before raising it, fixes what fails one small approved change at a time, and tells you plainly when the standard is met.
+A Claude Code skill that holds a codebase to a fixed, published standard: it audits the whole repository, proves each problem before raising it, fixes what fails one small approved change at a time, and tells you plainly whether it is safe to release.
 
 Think of it as a building inspector who also does the repairs. It checks security, data integrity, performance, architecture, tests and code quality against named standards (OWASP, CWE and each framework's own documentation), never against an AI's taste. It touches nothing while it inspects. Fixing starts only when you ask, every fix is planned and approved by you first, and each proven fix leaves as its own pull request (or stops for your review after each one if you prefer). When nothing is left that fails the standard, it says so and stops instead of inventing work.
 
@@ -18,6 +18,7 @@ The goal is what an experienced lead developer would call good clean code: secur
 - [Audit history](#audit-history)
 - [When the audit finishes](#when-the-audit-finishes)
 - [How findings are judged](#how-findings-are-judged)
+- [Can I release this?](#can-i-release-this)
 - [The verdict: reaching the standard](#the-verdict-reaching-the-standard)
 - [The flow, stage by stage](#the-flow-stage-by-stage)
 - [How planning works](#how-planning-works)
@@ -108,11 +109,11 @@ For React projects, also enable `eslint-plugin-react-hooks` (recommended preset)
 2. Optionally create `.audit/context.md` describing your stack and anything that must never be touched (template in `references/report-template.md`). Five lines here noticeably sharpen the audit.
 3. Run `/codedetective`. It first shows which analyzers are installed and which are missing, and what the audit cannot prove without each one. Install what you want and run it again, or tell it to continue.
 4. It then profiles the project, gathers tool evidence, and runs all four passes without stopping, followed by a challenge: a second reviewer that has not seen the findings tries to find what the first look missed. It pauses only if it has a question it cannot continue without.
-5. Read the full report it shows at the end: every P0, P1 and P2, with what is wrong, where, and the evidence. The same report, with full detail, is saved in `.audit/runs/<date>/code-health-report.md`.
+5. Read the full report it shows at the end. It opens with a plain answer to "can I release this?" and a short launch list. Below that is every P0, P1 and P2, with what is wrong, where, and the evidence. The same report, with full detail, is saved in `.audit/runs/<date>/code-health-report.md`.
 6. Make your decisions: correct anything it got wrong, answer its open questions, and say which findings you accept as they are.
 7. Run `/codedetective plan` to plan the P0 and P1 fixes together. Nothing is planned or fixed before this point.
 8. Approve the plan, then run `/codedetective fix all`. Each fix is built, proven and sent out as its own pull request that merges when its checks pass, and the next one starts right away. Use `/codedetective fix` to build just one.
-9. When the P0 and P1 fixes are done, run `/codedetective new`. A fresh audit that finds no P0 or P1 is what earns "Standard met".
+9. When those pull requests have merged, run `/codedetective release`. It checks the fixes and everything that changed since the audit, and tells you whether you can release. You don't need another full audit for that.
 10. Work on the P2 backlog whenever you choose, with `/codedetective plan P2`. It re-checks the P2 tasks against the changed code and plans them in small groups, one pull request per group. The verdict never waits for it.
 
 You can stop at any point. `/codedetective resume` picks up where you left off.
@@ -133,7 +134,8 @@ You can stop at any point. `/codedetective resume` picks up where you left off.
 | `/codedetective fix all` | Builds everything with an approved plan, in order. Each P0 or P1 fix and each P2 group goes out as its own pull request, and the next starts without waiting for the merge. Stops only at a problem. |
 | `/codedetective fix batch <name>` | Builds every task in one approved P2 group back to back and sends the group out as one pull request. Stops at the first problem. |
 | `/codedetective review <file>` | Takes findings from outside, such as another reviewer's or another AI's, into the current audit. Each one is checked against your code and proven or refuted before it can become a task. Changes no code. With no file, it writes a brief you can hand to an outside reviewer. |
-| `/codedetective status` | Reports the verdict, progress and counts, and lists past audits with their verdicts. Changes nothing. |
+| `/codedetective release` | Answers "can I release this?". Shows what is left on the launch list or, when everything on it is fixed, checks the fixes and whatever else changed since the audit. Much smaller than a new audit. Changes no code. |
+| `/codedetective status` | Reports the release answer, the verdict, progress and counts, and lists past audits with their verdicts. Changes nothing. |
 
 Only `fix` ever changes your code, and only after you approve its plan. `plan` never edits anything. Both work only on a finished audit: if the audit is still running or paused, they say so and offer to continue it. Running `/codedetective` on a finished audit that still has open fixes shows where things stand and asks what's next, rather than starting a new audit over your queue. Once nothing is left to fix, it starts a fresh audit to confirm the standard is met.
 
@@ -151,6 +153,8 @@ Only `fix` ever changes your code, and only after you approve its plan. `plan` n
 All four passes and the challenge run in one go. The audit pauses only for a question it cannot continue without, and it never offers to plan or fix anything along the way. However serious a finding is, it waits for the full report, where it is listed first.
 
 **Every audit is challenged before you see it.** A first look can miss things, and a reviewer who only double-checks the reported problems would never notice. So after the four passes, a separate reviewer goes through each area without seeing what was found, looking for problems the first look missed. Whatever it claims is proven or disproved like any other finding. Proven ones join the report marked as missed by the first look, and the report tells you how many there were. This makes an audit take longer, and it is the reason a clean result means more than "we looked and saw nothing".
+
+**Trouble spots are searched again.** Serious problems cluster. Where an audit finds several in one part of the code, it sends another fresh reviewer there, and another, until one finds nothing serious, three rounds at most. That costs time only where problems were found, and it saves you from hearing about them one audit at a time. If three rounds still find more, the report says that part needs a simpler design and not only more fixes.
 
 **Every audit covers the whole codebase.** A new audit examines everything from beginning to end, as if for the first time. It never narrows to recent commits, pull requests or files changed since the last audit, and it never uses an earlier report to decide where to look. To make that checkable, it starts by listing every source file, and the report states how many were examined out of the total and names anything it did not get to, with the reason. An area it did not examine keeps the verdict from reaching "Standard met".
 
@@ -180,6 +184,7 @@ Every audit is a separate run in its own dated folder under `.audit/runs/`, so a
 
 The audit ends by showing you the full report in the conversation, not a summary of it:
 
+- whether you can release it, and the short list of what stands in the way
 - the verdict, and how far to trust it
 - every P0, P1 and P2 task, each with what is wrong, where it is, and the evidence that proves it
 - what it suspects but could not prove, and what would settle each one
@@ -236,6 +241,26 @@ Tasks are prioritized by real consequence:
 - **P1 High:** a measured slowdown, a race that loses or doubles data, money or access, a security control that is missing or weak where an attacker needs one more thing to turn it into a breach, or substantial usability damage.
 - **P2 Hygiene:** deterministic tool failures (types, lint, circular imports, dead code, duplication), modernization, and concrete contract, stability, or test-isolation fixes.
 
+## Can I release this?
+
+That is the question most people run an audit to answer, so every report opens with it, in words that need no programming knowledge:
+
+| Answer | Meaning |
+|---|---|
+| **Ready to release** | Nothing known should stop you, and people looked properly. |
+| **Ready once these are done** | There is a short, fixed list. Finish it and you can release. |
+| **Not yet** | The question can't be answered yet, for example because a part that handles payments couldn't be checked. It says what would change that. |
+
+**The launch list is short on purpose.** A problem goes on it only when it could cost people their work, their privacy or their money, stop them using the product, or quietly break the thing meant to save you, such as a backup. Losing something you had stored, for good, goes on the list even when it is unlikely. Rarely losing the last few seconds of work does not. Each item says what could happen to someone, how likely it is, whether it can be undone, and whether the problem was made to happen or only traced in the code. Everything else is marked as able to wait.
+
+**It can depend on the step.** The answer can be "ready for free use, but not for taking payments until these two are done".
+
+**The list has an end.** Once you have seen it, only something just as serious can be added. When everything on it is fixed, `/codedetective release` checks those fixes and whatever else changed since the audit. It is not another full audit, because every full audit finds something.
+
+**Some things only you can check,** such as whether a backup has ever been restored, or whether you have the rights to the content you ship. They are listed in plain words. Legal questions are for a lawyer, and the skill says so instead of guessing.
+
+It never promises there are no bugs. The rules are in `references/release.md`.
+
 ## The verdict: reaching the standard
 
 The goal is to fix the codebase until it meets a fixed standard, then stop. The checklists are a finite set of industry standards and best practices. They are about how the code is built, never about what you build, and a codebase can fully meet them.
@@ -254,7 +279,7 @@ Each checklist item carries its source as a short tag, and `references/sources.m
 
 Once the real work is done, the skill should say so instead of inventing work. Every finding has to name the checklist item it fails and the concrete benefit of fixing it, and a change that only rewords, reshuffles or restyles code doesn't qualify. A run that finds nothing is treated as a successful audit, and the skill is told never to lower its evidence bar or hunt for marginal issues to avoid an empty report.
 
-Every report opens with a verdict:
+Under the release answer, every report has a verdict:
 
 | Verdict | Meaning |
 |---|---|
@@ -265,12 +290,13 @@ Every report opens with a verdict:
 
 The verdict carries its evidence, for example: *"Standard met: no P0 or P1 after a fresh audit and its challenge; 31 of 48 gated items passed, 7 with P2 backlog only, 7 not applicable, 2 confirmed by developer (SEC-15, ARCH-06), 1 accepted (SEC-16); P2 backlog 12 open (19 at the last audit); at commit abc123 on 2026-11-06."* A Checklist Coverage table at the end of the report shows the outcome of every item, so you can check the claim.
 
-**How far to trust it.** One audit does not see everything, so a verdict on its own could be a comfortable illusion. Under every verdict the report prints four lines, worked out by `scripts/history.mjs` and never by the agent:
+**How far to trust it.** One audit does not see everything, so a verdict on its own could be a comfortable illusion. Under every verdict the report prints five lines, worked out by `scripts/history.mjs` and never by the agent:
 
 - **Two looks.** What the first look found, what the challenge found, how many of the same problems both found, and how many the first look had missed.
 - **Found again.** The repeat rate: of the known problems still in the code, how many this audit found by itself. Expect it to have missed about the same share of the problems nobody has reported yet.
 - **Still unfound.** An estimate of how many more problems neither look found, from how much the two looks overlapped. If two independent looks find mostly the same problems, little is left; if they find mostly different ones, much is. It is a rough figure that tends to run low, and the line says so. When the same agent did both looks there is no estimate, and the line says why.
 - **P2 backlog.** How many P2 findings this audit recorded, against the audits before it.
+- **Serious problems.** How many P0 and P1 findings this audit recorded, against the audits before it, so you can see whether you are getting closer even while the answer is still "not yet".
 
 A line reads like this: *"Found again: this run found 34 of 41 known open problems by itself (repeat rate 83%)."* A poor number is printed as it is. Standard met with a low repeat rate is still Standard met, and the lines beside it tell you how much that is worth.
 
@@ -292,10 +318,10 @@ The same goes for the skill's own past conclusions: a finding it once ruled a fa
 - **Everything that fails the standard is queued.** P0 and P1 fixes decide the verdict. Low-impact findings go to the P2 backlog, where they are counted and carried from audit to audit until they are fixed or you accept them. None is dropped.
 - **Opinions never block the verdict.** Pass 4's judgment calls (design fit, naming, simplicity) are advisory only, so "could be written differently" never keeps you from the finish line.
 - **A pass has to show its work.** Every passed item says what was examined and what it showed ("all 14 route files read; every handler checks the owner before the query"), so you, or a reviewer trying to break it, can check the claim. An item the audit cannot say that for is reported as not checked, never as passed.
-- **Six checks ask the same questions every time.** "Are the tests good enough?" or "is this safe under load?" gets a different answer from every reviewer. So the checks that depended most on a reviewer's eye ask fixed questions with yes or no answers: test integrity, concurrency, the contract between client and server, error handling that fails open, rate limits, and runtime error handling. They are asked of a fixed list: your critical paths, which you confirm once and which are kept in `.audit/context.md`, and things the code itself lists, such as scheduled jobs, locks and sign-in endpoints. Where a rating used to be a judgment call, the check sets it: a missing rate limit holds the verdict only where a password or a short code can be guessed, or where anyone can make the app send messages or spend money. A serious problem a reviewer notices outside the questions is still a finding. A small one follows the two-look rule below.
+- **Six checks ask the same questions every time.** "Are the tests good enough?" or "is this safe under load?" gets a different answer from every reviewer. So the checks that depended most on a reviewer's eye ask fixed questions with yes or no answers: test integrity, concurrency (including edits lost while they are being saved or synced between devices), the contract between client and server, error handling that fails open, rate limits, and runtime error handling. They are asked of a fixed list: your critical paths, which you confirm once and which are kept in `.audit/context.md`, and things the code itself lists, such as scheduled jobs, locks, autosaves and sign-in endpoints. Where a rating used to be a judgment call, the check sets it: a missing rate limit holds the verdict only where a password or a short code can be guessed, or where anyone can make the app send messages or spend money. A serious problem a reviewer notices outside the questions is still a finding. A small one follows the two-look rule below.
 - **A small problem needs two looks.** One reviewer reading code notices a different set of small problems every time. So a P2 found by reading enters the queue only when two separate reviewers reported it: the audit and its challenge, or this audit and an earlier one. Until then it is held, printed in the report with its evidence, and you can promote it yourself. P0 and P1 findings, failed fixed questions, and anything an analyzer or your own test suite shows are not held.
 - **Every fix is reviewed before it goes out.** After a fix passes its tests, a fresh reviewer that did not write it reads the change and tries to show it is not fixed, breaks something else, weakens a check, or adds a new serious problem. An objection that holds blocks the pull request.
-- **Only an audit can confirm it.** When you fix the last P0 or P1, the verdict says all P0 and P1 findings are fixed and offers `/codedetective new` to confirm, because the fixes changed code the audit never saw.
+- **Only an audit can confirm it.** When you fix the last P0 or P1, the verdict says all P0 and P1 findings are fixed and only a new audit (`/codedetective new`) can turn that into Standard met, because the fixes changed code the audit never saw. You don't need to wait for that to release: the release check covers the changes.
 - **The verdict has a date.** It applies to the audited commit. New code, a newly published vulnerability in a package you use, or a new edition of a standard can change it, which is what the next audit is for.
 - **It is not a proof of zero bugs.** No tool or reviewer can prove that. It shows every item in the standard was checked and passed.
 
@@ -309,11 +335,11 @@ The order is fixed, so what happens next never depends on how the agent decides 
 | 2. Report | The full report, with the verdict and how far to trust it | Asks: plan the P0 and P1 fixes, go through the decisions, or stop. With no P0 or P1 it offers the P2 backlog instead |
 | 3. Decisions | You correct, answer and accept | When you are done |
 | 4. Plan P0 and P1 | One plan for every P0 and P1 fix, listed as pull requests | For your approval |
-| 5. Fix P0 and P1 | One fix at a time, each sent out as its own pull request | Only at a problem, then once with a P0/P1 Milestone Report when all are done. It offers a confirming audit (`/codedetective new`) or the P2 backlog |
+| 5. Fix P0 and P1 | One fix at a time, each sent out as its own pull request | Only at a problem, then once with a P0/P1 Milestone Report when all are done. It offers the release check (`/codedetective release`) or the P2 backlog |
 | 6. P2 re-check | The backlog, only when you choose it. Every P2 task is checked again against the changed code, with a Re-check Delta and groups | Goes straight on to Stage 7 |
 | 7. Plan P2 | One plan listing every group as a pull request | For your approval |
 | 8. Fix P2 | One group at a time, each sent out as one pull request | Only at a problem, then waits for PRs to merge before Stage 9 |
-| 9. Finished | Nothing is left in the queue, the backlog included. Run Closeout Report (scorecard, merged PR ledger, remaining gaps, and optional Section 5 Advisory Spotlight) | Offers a confirming audit (`/codedetective new`), acting on spotlight advisories, or stopping |
+| 9. Finished | Nothing is left in the queue, the backlog included. Run Closeout Report (scorecard, merged PR ledger, remaining gaps, and optional Section 5 Advisory Spotlight) | Offers the release check if it hasn't been done, a new audit for later, acting on spotlight advisories, or stopping |
 
 P0 and P1 always come first, and they decide the verdict. Stages 6 to 8 are the P2 backlog: yours to start when you choose, and never needed for Standard met. P2 waits until P0 and P1 are done, because those fixes change the code the P2 work would be planned against. Some P2 tasks turn out to be already resolved by then; the re-check closes them with the evidence. P2 tasks you leave open are not lost: the next audit carries each one forward and re-checks it by name.
 
@@ -335,7 +361,7 @@ Every plan names the files and functions it will change, what changes in each, t
 
 Fixes are built one task at a time. `fix` builds one and stops; `fix all` keeps going through everything you approved. For every fix it:
 
-1. Gets an approved plan first: a new one, or a batch plan that passed the recheck.
+1. Gets an approved plan first: a new one, or a batch plan that passed the recheck. For a P0 or P1, the plan starts by finding every other place with the same weakness, so the whole problem is fixed and not only the spot that was reported.
 2. Re-reads the target code, since line numbers drift as earlier fixes land.
 3. Takes a snapshot of your working tree, including any edits you haven't committed, so only this fix's own changes are judged afterward.
 4. Reuses an existing helper instead of writing a new one where possible.
@@ -437,6 +463,7 @@ references/
   tools-by-language.md          Read-only tools for Python, Go, Rust, Ruby, PHP, Java
   audit.md                      The audit step by step: setup, evidence, phases, what a finding and a pass must meet
   decisions.md                  Gaps, Probable items, earlier decisions and the decision step
+  release.md                    The release answer, the launch list and the release check
   fixing.md                     Planning, the twelve fix steps, proof of done, batch fixing
   flow.md                       The stages, where each one stops, and what is asked there
   challenge.md                  The second, independent look that ends every audit
@@ -473,7 +500,7 @@ Two things check the skill, and neither is the skill grading its own work.
 Read these numbers with their limits:
 - The wording was corrected against this one app three times, so the third result is partly fitted to it. It shows the questions can be asked the same way twice. It does not show the same agreement on other code.
 - In all six audits the same agent did both looks, because those agents could not start a separate reviewer. The independent challenge is not measured.
-- Rules written after the third run, including the priority of a missing rate limit, have not been measured.
+- Rules written after the third run have not been measured on it. They include the priority of a missing rate limit, the questions about saving and syncing edits, fixing every place with the same weakness, and searching trouble spots again.
 
 The test app, its answer key and the scoring script are kept on the `measurement-app` branch, so they are never installed with the skill.
 
@@ -486,6 +513,7 @@ The skill was built and tested in Claude Code. It installs and runs in other age
 | In Claude Code | In another agent |
 |---|---|
 | `/codedetective new` | "Use the codedetective skill to run a new audit." |
+| `/codedetective release` | "Use the codedetective skill: can I release this?" |
 | `/codedetective status` | "Use the codedetective skill: status." |
 | `/codedetective plan P0` | "Use the codedetective skill to plan the P0 tasks." |
 | `/codedetective fix P0-01` | "Use the codedetective skill to fix P0-01." |
