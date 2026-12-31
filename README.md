@@ -1,46 +1,275 @@
 # codedetective
 
-A Claude Code skill that holds a codebase to a fixed, published standard: it audits the whole repository, proves each problem before raising it, fixes what fails one small approved change at a time, and tells you plainly whether it is safe to release.
+**Find out whether your app is safe to release, and fix what isn't.**
 
-Think of it as a building inspector who also does the repairs. It checks security, data integrity, performance, architecture, tests and code quality against named standards (OWASP, CWE and each framework's own documentation), never against an AI's taste. It touches nothing while it inspects. Fixing starts only when you ask, every fix is planned and approved by you first, and each proven fix leaves as its own pull request (or stops for your review after each one if you prefer). When nothing is left that fails the standard, it says so and stops instead of inventing work.
+codedetective is a skill for Claude Code and other AI coding agents. It reads your whole codebase, proves the problems it finds, and tells you in plain words whether you can release. Then, if you want, it fixes them one at a time, with your approval.
 
-**Best for:** JavaScript and TypeScript web apps. It goes deepest on Node, Express, React, Vite, MongoDB with Mongoose, Cloudflare R2, Render and Playwright. Other stacks get the full general checklists, and the report says where depth is missing.
+It is made for people who build with AI and can't check every line themselves. You don't need to be able to read the code to use it.
 
-The goal is what an experienced lead developer would call good clean code: secure, easy to understand, consistent, following current best practice for the versions the project actually uses, and with tests you can trust. For the higher-level philosophy and design vision, see [INTENT.md](INTENT.md).
+**What you get:**
+
+- **A straight answer** to "can I release this?", at the top of every report.
+- **A short launch list:** what has to be fixed first, and what could happen to someone if it isn't.
+- **Proof, not opinions.** Each problem is checked against the code before it is reported, and measured against published standards, not an AI's taste.
+- **Fixes you control.** It changes nothing until you approve a plan.
+
+**Works best on** JavaScript and TypeScript web apps, especially Node, Express, React, Vite and MongoDB. It works on other projects too, with less depth, and the report says where.
+
+**Not the right tool for** fixing one bug you already know about, or reviewing a single change. It is a full inspection of a whole project.
 
 ## Contents
 
+**Using it**
 - [Install](#install)
-- [What it needs](#what-it-needs)
-- [Quick start](#quick-start)
+- [Your first audit](#your-first-audit)
+- [Reading the report](#reading-the-report)
+- [Fixing what it found](#fixing-what-it-found)
 - [Commands](#commands)
-- [How an audit runs](#how-an-audit-runs)
-- [Audit history](#audit-history)
-- [When the audit finishes](#when-the-audit-finishes)
-- [How findings are judged](#how-findings-are-judged)
-- [Can I release this?](#can-i-release-this)
-- [The verdict: reaching the standard](#the-verdict-reaching-the-standard)
-- [The flow, stage by stage](#the-flow-stage-by-stage)
-- [How planning works](#how-planning-works)
-- [How fixes work](#how-fixes-work)
-- [Safety guarantees](#safety-guarantees)
-- [Files it creates in your project](#files-it-creates-in-your-project)
-- [How the analyzers behave](#how-the-analyzers-behave)
-- [Repository layout](#repository-layout)
-- [How the skill itself is checked](#how-the-skill-itself-is-checked)
-- [Using it outside Claude Code](#using-it-outside-claude-code)
+- [What it will and won't do](#what-it-will-and-wont-do)
+- [Common questions](#common-questions)
+- [Using it in other agents](#using-it-in-other-agents)
+
+**[Technical details](#technical-details)**, for when you want to know how it works inside
 
 ## Install
 
-The skill is a plain folder with a `SKILL.md` in it, so it installs into any coding agent that reads skills. The open [skills](https://github.com/vercel-labs/skills) installer does it in one command and needs Node.js 22.20 or later.
+You need:
 
-**Pick your agent.** Run this, and it asks which coding agents to install for:
+- **A coding agent that uses skills.** It is built and tested in Claude Code.
+- **Node.js** 22.20 or later for the install command below.
+- **Git**, with your project in a git repository.
+- **The GitHub command line tool** (`gh`), signed in, if you want fixes sent as pull requests. Optional.
+
+**For Claude Code**, run this in a terminal:
+
+```bash
+npx skills add beardedgm/codedetertor -g -a claude-code
+```
+
+(The repository is spelled `codedetertor`. The skill it installs is `codedetective`.)
+
+Then start a new Claude Code session and type `/codedetective`. If it appears in the list, you're ready.
+
+**For another agent**, use this shorter command. It asks which agents to install for:
 
 ```bash
 npx skills add beardedgm/codedetertor -g
 ```
 
-Or name the agent yourself with `-a`:
+`-g` makes the skill available in all your projects. To install it for one project only, run the command inside that project without `-g`.
+
+**To update it:**
+
+```bash
+npx skills update codedetective
+```
+
+Update between audits, not while one is running.
+
+To install without Node.js, or to see where each agent keeps its skills, see [Other ways to install](#other-ways-to-install).
+
+## Your first audit
+
+**1. Open your project** in Claude Code and run:
+
+```
+/codedetective
+```
+
+**2. Answer the setup questions.** It shows which free code-checking tools your project has and which are missing. You can stop and install them, or carry on without them. It never installs anything itself. With them, it can prove more. For a JavaScript project, this installs most of them:
+
+```bash
+npm install --save-dev typescript eslint knip madge jscpd
+```
+
+Some of them also need a settings file in your project. If that is new to you, ask your agent to set them up before the audit. The [full list](#the-code-checking-tools) says what each one is for.
+
+**3. Let it work.** It reads every source file, then a second reviewer looks again without being told what the first one found. On a large project this takes a while and uses a lot of your AI plan's allowance. It changes none of your code, and it only interrupts you for a question it can't continue without. If it gets cut off, `/codedetective resume` carries on from where it stopped.
+
+**4. Read the report.** It appears in the conversation, and a copy is saved in your project under `.audit/`.
+
+**Optional, but it helps:** before you start, tell it about your project in a file called `.audit/context.md`. A few lines are enough:
+
+```markdown
+# Project Context
+- Project name and purpose: a booking app for small gyms
+- Stack: React, Express, MongoDB, hosted on Render
+- Known concerns: members sometimes say a booking disappeared
+- Production services that must never be touched: the live database, Stripe
+- Release plans: ten testers now, open to everyone in March, paid plans in April
+```
+
+## Reading the report
+
+**Start at the top.** The first thing in the report is one of three answers:
+
+| Answer | What it means |
+|---|---|
+| **Ready to release** | Nothing known should stop you, and the whole project was looked at properly. |
+| **Ready once these are done** | There is a short, fixed list. Finish it and you can release. This is the usual answer after a first audit. |
+| **Not yet** | It can't say, for example because the part that handles payments couldn't be checked. It tells you what would change that. |
+
+**Then read the launch list.** It says what could happen to a real person, not which rule was broken. For example (made up):
+
+> **Ready once these are done.** The app works, but two problems could cost people their work or their privacy.
+>
+> | | What could happen to someone | How likely | Can it be undone |
+> |---|---|---|---|
+> | 1 | Someone who changes the number in a web address can see another member's bookings | Anyone who tries it | No |
+> | 2 | Editing a booking on a phone and a laptop at once deletes it | Whenever two devices are open | No |
+>
+> **Can wait:** 14 smaller problems.
+
+A problem is on this list only if it could cost people their work, privacy or money, stop them using your app, or quietly break something meant to protect you, such as a backup. Once you've seen the list, only something just as serious can be added to it.
+
+The answer can also depend on the step you're taking, such as "ready for free use, but not for taking payments until these two are done".
+
+**Everything it found has a priority:**
+
+| Priority | Meaning | When to fix it |
+|---|---|---|
+| **P0** | Critical: a proven security hole, lost data, or a serious risk of the app going down | First |
+| **P1** | High: serious harm that is less certain or less severe | Next. The launch list says which ones can wait until after release |
+| **P2** | Cleanup: worth doing, but not holding you up | Whenever you like. Never needed to release |
+
+**Then talk back to it.** Do this before you plan any fixes:
+
+1. **Check one finding yourself.** Pick the scariest one and ask it to show you, in plain words, how it would happen.
+2. **Correct anything it got wrong** about how your app is meant to work. It checks again and updates the report.
+3. **Answer what only you know,** such as whether you have ever restored a backup, or whether an alert reaches you when the site goes down.
+4. **Say what you're choosing not to fix,** and why. It writes that down.
+
+## Fixing what it found
+
+| Step | You type | What happens |
+|---|---|---|
+| 1 | `/codedetective plan` | It plans the P0 and P1 fixes and shows you the plan. No code changes. |
+| 2 | *(approve the plan)* | Nothing is built until you do. |
+| 3 | `/codedetective fix all` | It builds the fixes one at a time. Each one is tested, checked by a fresh reviewer, and sent as its own pull request. |
+| 4 | `/codedetective release` | Once those are merged, it checks the fixes and everything else that changed, and tells you whether you can release. |
+
+> [!IMPORTANT]
+> **By default, fixes merge themselves once your project's checks pass.** If merging to your main branch puts your site live, a fix can go live that way. It tells you this before the first fix and lets you choose to be asked each time instead (then you build fixes one at a time with `/codedetective fix`). If your project has no automatic checks, it asks you first.
+
+**You don't need another full audit to release.** Every full audit finds something, so waiting for a perfect one means never releasing. The release check looks only at what changed.
+
+**After you release,** work through the P2 cleanup whenever you like, with `/codedetective plan P2`.
+
+## Commands
+
+**If you remember only one, make it `/codedetective resume`.** It shows where things stand and gives you the choices for what to do next. It never starts a fix or a new audit by itself.
+
+**The ones you'll use most:**
+
+| Command | What it does |
+|---|---|
+| `/codedetective new` | Starts a fresh audit of the whole project. |
+| `/codedetective plan` | Plans the P0 and P1 fixes for you to approve. |
+| `/codedetective fix all` | Builds every fix you've approved. |
+| `/codedetective release` | Answers "can I release this?". Shows what is left on the launch list or, once it is all fixed, checks the fixes. |
+| `/codedetective resume` | Picks up where you left off and asks what's next. |
+
+**The rest, for when you need them:**
+
+| Command | What it does |
+|---|---|
+| `/codedetective` | Same as `resume`, except that it starts a new audit if there isn't one yet, or if nothing is left to fix. `/codedetective start` does the same. |
+| `/codedetective status` | Shows the release answer, your progress and your past audits. Changes nothing. |
+| `/codedetective review <file>` | Checks someone else's review of your code, such as another AI's, and adds what turns out to be true. You can also paste the review in. With no file, it writes instructions you can hand to an outside reviewer. |
+| `/codedetective plan P2` | Re-checks the P2 cleanup and plans it in small groups. |
+| `/codedetective plan P0` or `plan P0-01 P1-03` | Plans one priority, or only the problems you name. |
+| `/codedetective fix` | Plans the next fix, waits for your approval, builds it, then stops. `/codedetective next` does the same. |
+| `/codedetective fix P1-03` | The same, for the one you name. |
+| `/codedetective fix batch <name>` | Builds one approved group of P2 cleanup. |
+| `/codedetective pass <1-4>` | Runs one part of the audit again: 1 security, 2 performance, 3 architecture, 4 code quality. |
+
+Only the `fix` commands change your code, and only after you approve a plan. `plan`, `fix`, `review` and `release` need a finished audit.
+
+## What it will and won't do
+
+- **It won't change your code during an audit.** It writes only to the `.audit/` folder, which it keeps out of git.
+- **It won't fix anything without a plan you approved.**
+- **It won't touch your live site or data.** It runs tests only when it can confirm they use local or fake services. If it can't confirm that, it skips them and says so.
+- **It won't deploy, push straight to your main branch, or merge over a failed check.** Merging a fix may still trigger your own automatic deploy.
+- **It won't commit your own unfinished work.**
+- **It won't cheat to make a check pass,** for example by deleting a test or switching off a warning. If a fix can't pass honestly, it stops and tells you.
+- **It won't show your secrets.** It reports where a leaked password or key is, never what it is.
+- **It won't promise there are no bugs.** Nothing can. It tells you what was checked, what wasn't, and how sure it is.
+
+## Common questions
+
+**Why did a second audit find new problems?**
+Because no single look finds everything, and two looks at the same code never match exactly. That is why the launch list is fixed once you've seen it, and why you finish with `/codedetective release` instead of another audit. When it can work it out, the report also estimates how much was missed.
+
+**What is "Standard met"? Do I need it to release?**
+No. It is a separate, stricter result for the project as a whole: a fresh full audit found no P0 or P1 problems and left nothing unchecked. It is a good long-term goal. The release answer is the one to use for deciding whether to launch.
+
+**Do I have to fix the P2s?**
+Not to release. They are counted and remembered, so you can come back to them later.
+
+**Another reviewer says I'm not ready. What do I do?**
+Give it their review with `/codedetective review <file>`. It checks each claim against your code and tells you which are true, which it already had, and which are wrong.
+
+**When should I run another full audit?**
+After a few months of work, or before or after a big change such as adding payments.
+
+**Can I stop partway and come back later?**
+Yes, at any point, even days later. Use `/codedetective resume`.
+
+**Can it tell me whether I'm allowed to use my images, fonts or content?**
+No. It can point out what it sees, but that is a question for a lawyer.
+
+**How do I remove it?**
+Run `npx skills remove codedetective -g`, or leave off `-g` if you installed it for one project. The reports stay in each project's `.audit/` folder until you delete it.
+
+## Using it in other agents
+
+It installs in other agents that use skills, such as OpenAI Codex, Google Antigravity, Gemini CLI, Cursor and GitHub Copilot, but it has only been tested in Claude Code.
+
+If `/codedetective` doesn't work as a command there, ask in words:
+
+| In Claude Code | In another agent |
+|---|---|
+| `/codedetective new` | "Use the codedetective skill to run a new audit." |
+| `/codedetective plan` | "Use the codedetective skill to plan the P0 and P1 fixes." |
+| `/codedetective fix P0-01` | "Use the codedetective skill to fix P0-01." |
+| `/codedetective release` | "Use the codedetective skill: can I release this?" |
+| `/codedetective status` | "Use the codedetective skill: status." |
+
+A few things work differently there. See [Differences in other agents](#differences-in-other-agents).
+
+---
+
+## Technical details
+
+You don't need any of this to use the skill. Open a section to read it.
+
+- [Other ways to install](#other-ways-to-install)
+- [The code-checking tools](#the-code-checking-tools)
+- [How an audit runs](#how-an-audit-runs)
+- [How findings are judged](#how-findings-are-judged)
+- [How the release answer is decided](#how-the-release-answer-is-decided)
+- [The verdict: reaching the standard](#the-verdict-reaching-the-standard)
+- [The flow, stage by stage](#the-flow-stage-by-stage)
+- [What the report contains](#what-the-report-contains)
+- [How planning works](#how-planning-works)
+- [How fixes work](#how-fixes-work)
+- [Safety guarantees in full](#safety-guarantees-in-full)
+- [Audit history](#audit-history)
+- [Files it creates in your project](#files-it-creates-in-your-project)
+- [How the analyzers behave](#how-the-analyzers-behave)
+- [Differences in other agents](#differences-in-other-agents)
+- [Repository layout](#repository-layout)
+- [How the skill itself is checked](#how-the-skill-itself-is-checked)
+
+The thinking behind the skill is in [INTENT.md](INTENT.md).
+
+### Other ways to install
+
+<details>
+<summary>Show</summary>
+
+To name the agent yourself, use `-a`:
 
 | Agent | Command | Installs into |
 |---|---|---|
@@ -51,15 +280,7 @@ Or name the agent yourself with `-a`:
 | Cursor | `npx skills add beardedgm/codedetertor -g -a cursor` | `~/.cursor/skills/codedetective/` |
 | GitHub Copilot | `npx skills add beardedgm/codedetertor -g -a github-copilot` | `~/.copilot/skills/codedetective/` |
 
-`-g` installs it for every project. Leave `-g` off, and run the command from a project's folder, to install it for that project only. Several agents at once: repeat `-a`, as in `-a claude-code -a codex`. The installer supports many more agents than these; `npx skills add beardedgm/codedetertor -g` lists the ones it finds on your machine.
-
-Then start a new session in that agent. In Claude Code, `/codedetective` appears. In other agents, see [Using it outside Claude Code](#using-it-outside-claude-code) for how to call it.
-
-To update later, in any agent:
-
-```bash
-npx skills update codedetective
-```
+`-g` installs the skill for every project. Leave `-g` off, and run the command from a project's folder, to install it for that project only. Several agents at once: repeat `-a`, as in `-a claude-code -a codex`. The installer supports many more agents than these; `npx skills add beardedgm/codedetertor -g` lists the ones it finds on your machine.
 
 **Without Node.js**, clone the repository into your agent's skills folder instead (the folders are in the table above). The installed folder must be named `codedetective`:
 
@@ -76,9 +297,12 @@ git clone https://github.com/beardedgm/codedetertor.git ~/.agents/skills/codedet
 
 To update a cloned install, run `git pull` inside that folder.
 
-## What it needs
+</details>
 
-**Required:** a coding agent that reads skills (the skill is built and tested in Claude Code), Node.js (for the bundled scripts), and git (the project should be a git repository). Optional: the GitHub CLI (`gh`) for automatic pull requests.
+### The code-checking tools
+
+<details>
+<summary>Show</summary>
 
 **Analyzers.** The audit proves its findings with tools installed in your project or on your computer. It never installs anything itself. Each tool it cannot find leaves some checks unproven:
 
@@ -103,43 +327,12 @@ For React projects, also enable `eslint-plugin-react-hooks` (recommended preset)
 
 **It tells you before it starts.** Every new audit begins by showing which tools are installed, which are missing, what the audit cannot prove without each one, and the command to install it. You choose to stop and install them, or to continue without them. The final report names each missing tool again, with the checks it left unproven.
 
-## Quick start
+</details>
 
-1. Open Claude Code in the repository you want to audit.
-2. Optionally create `.audit/context.md` describing your stack and anything that must never be touched (template in `references/report-template.md`). Five lines here noticeably sharpen the audit.
-3. Run `/codedetective`. It first shows which analyzers are installed and which are missing, and what the audit cannot prove without each one. Install what you want and run it again, or tell it to continue.
-4. It then profiles the project, gathers tool evidence, and runs all four passes without stopping, followed by a challenge: a second reviewer that has not seen the findings tries to find what the first look missed. It pauses only if it has a question it cannot continue without.
-5. Read the full report it shows at the end. It opens with a plain answer to "can I release this?" and a short launch list. Below that is every P0, P1 and P2, with what is wrong, where, and the evidence. The same report, with full detail, is saved in `.audit/runs/<date>/code-health-report.md`.
-6. Make your decisions: correct anything it got wrong, answer its open questions, and say which findings you accept as they are.
-7. Run `/codedetective plan` to plan the P0 and P1 fixes together. Nothing is planned or fixed before this point.
-8. Approve the plan, then run `/codedetective fix all`. Each fix is built, proven and sent out as its own pull request that merges when its checks pass, and the next one starts right away. Use `/codedetective fix` to build just one.
-9. When those pull requests have merged, run `/codedetective release`. It checks the fixes and everything that changed since the audit, and tells you whether you can release. You don't need another full audit for that.
-10. Work on the P2 backlog whenever you choose, with `/codedetective plan P2`. It re-checks the P2 tasks against the changed code and plans them in small groups, one pull request per group. The verdict never waits for it.
+### How an audit runs
 
-You can stop at any point. `/codedetective resume` picks up where you left off.
-
-## Commands
-
-| Command | What it does |
-|---|---|
-| `/codedetective resume` | Picks up where the audit or the fixing stopped, and asks what's next. With nothing to pick up, it says so and points you to `new`. Never starts fixing, and never starts a new audit. |
-| `/codedetective` | The same as `resume`, except that it starts a new audit when there is none yet or nothing is left to fix. |
-| `/codedetective new` | Always starts a fresh audit of the whole codebase, from beginning to end. It never resumes, and it never looks only at what changed. |
-| `/codedetective pass <1-4>` | Runs or reruns one pass. |
-| `/codedetective plan` | Plans all P0 and P1 tasks together in plan mode, for one approval. Changes no code. |
-| `/codedetective plan P2` | Re-checks the P2 tasks against the code as it stands now, then plans them in small groups, for one approval. |
-| `/codedetective plan <P0\|P1\|TASK-IDs>` | Plans one tier, or a list of tasks such as `P0-01 P1-03`. |
-| `/codedetective fix <TASK-ID>` | Plans that one task, waits for your approval, fixes it, sends it out as a pull request, then stops. |
-| `/codedetective fix` | Same, for the next eligible task in priority order. |
-| `/codedetective fix all` | Builds everything with an approved plan, in order. Each P0 or P1 fix and each P2 group goes out as its own pull request, and the next starts without waiting for the merge. Stops only at a problem. |
-| `/codedetective fix batch <name>` | Builds every task in one approved P2 group back to back and sends the group out as one pull request. Stops at the first problem. |
-| `/codedetective review <file>` | Takes findings from outside, such as another reviewer's or another AI's, into the current audit. Each one is checked against your code and proven or refuted before it can become a task. Changes no code. With no file, it writes a brief you can hand to an outside reviewer. |
-| `/codedetective release` | Answers "can I release this?". Shows what is left on the launch list or, when everything on it is fixed, checks the fixes and whatever else changed since the audit. Much smaller than a new audit. Changes no code. |
-| `/codedetective status` | Reports the release answer, the verdict, progress and counts, and lists past audits with their verdicts. Changes nothing. |
-
-Only `fix` ever changes your code, and only after you approve its plan. `plan` never edits anything. Both work only on a finished audit: if the audit is still running or paused, they say so and offer to continue it. Running `/codedetective` on a finished audit that still has open fixes shows where things stand and asks what's next, rather than starting a new audit over your queue. Once nothing is left to fix, it starts a fresh audit to confirm the standard is met.
-
-## How an audit runs
+<details>
+<summary>Show</summary>
 
 | Step | What it covers |
 |---|---|
@@ -167,56 +360,12 @@ Stack-specific checks load automatically when Phase 0 detects them: Node.js and 
 
 Everything is appended to the report after each phase, so an interrupted audit picks up where it left off.
 
-## Audit history
+</details>
 
-Every audit is a separate run in its own dated folder under `.audit/runs/`, so a new audit always starts fresh and earlier ones stay as history.
+### How findings are judged
 
-- **Resuming.** Running `/codedetective` again continues an audit that hasn't finished, such as one that was interrupted or paused for a question. If that audit is more than 3 days old or the code has changed since it started, it asks whether to resume or start over.
-- **Starting fresh.** Once an audit is complete and nothing is left to fix, the next `/codedetective` starts a new one. If fixes are still open, it asks first instead of replacing your queue. `/codedetective new` starts a new one any time.
-- **Nothing is dropped.** Two audits of the same code do not find the same problems. So after its own look, each audit takes every finding an earlier run reported that was never fixed and that it did not find itself, re-checks it by name, and gives it a result: still there (it becomes a task again), fixed, wrong, or closed. It then reports its repeat rate: of the known problems still in the code, how many it found by itself. That number tells you how far to trust a clean result.
-- **Comparing.** After the audit and challenge finish, `scripts/history.mjs` compares findings against `.audit/history.json` across runs by checklist ID, the real function, route or test name from the code, and renames, and ties each fix to its finding by task (and recovers fixes from `Codedetective-Fix:` commit trailers if the file is lost): what was fixed, what is still open, what is new, what followed an earlier fix, anything that came back after being fixed, and any fixes going in circles (which stop for your decision instead of looping). It also counts how many independent runs noticed each Section 5 advisory note (sortable by recurrence, with optional muting via `set-advisory`) without ever blocking `Standard met`. Regressions are flagged and ranked first within their priority. Nothing is copied over: every finding is re-verified against today's code, and an earlier run never decides where a new one looks.
-- **Fixing.** Once the audit is finished, `plan` and `fix` work on its queue, even across several days. `status` works at any time.
-- **Older files.** If `.audit/` holds files from before runs existed, they are moved into a `legacy` run folder automatically before anything else happens.
-- **Older report formats.** If a run's report was started by an earlier version of the skill, it's upgraded once, in place, when you next resume it: missing sections like the verdict and the coverage table are added from what the report already recorded, without redoing finished passes. Anything the old report never recorded is marked unverified rather than guessed, and it offers to re-run just that pass.
-- **Shared across audits.** `context.md`, `false-positives.md` and `accepted.md` stay at the top of `.audit/`, because they describe the project rather than one audit. Each new audit re-checks them against the code. They change how something is reported, never whether it is examined.
-
-## When the audit finishes
-
-The audit ends by showing you the full report in the conversation, not a summary of it:
-
-- whether you can release it, and the short list of what stands in the way
-- the verdict, and how far to trust it
-- every P0, P1 and P2 task, each with what is wrong, where it is, and the evidence that proves it
-- what it suspects but could not prove, and what would settle each one
-- the decisions and questions waiting on you
-- your past decisions, each with what the code says now and whether it conflicts with another
-- what it could not check, and why
-
-The same report, with the full traces and tool output, is saved in `.audit/runs/<date>/code-health-report.md`.
-
-Then it stops. Nothing has been changed, and nothing is planned or fixed until you ask. When P0 or P1 fixes are open, it asks what you want next:
-
-1. **Plan the P0 and P1 fixes.** These come before everything else, and planning changes no code.
-2. **Go through the decisions.** It walks you through its open questions and the choices that are yours to make.
-3. **Stop so you can read it.** Everything is saved, and `/codedetective resume` picks up here. Saying nothing also means stop.
-
-When none are open, the verdict is Standard met, or Standard met, with gaps. It then offers to close the gaps with you, to work on the P2 backlog, or to stop.
-
-Picking a choice is the same as typing the command, so you never need to remember the syntax.
-
-**What to do with the report**
-
-1. **Spot-check one confirmed finding.** Pick the scariest item and look at the file and function it names. If the trace is real, you can trust the rest more. If it is wrong, say so.
-2. **Correct it.** Tell it about any finding that is wrong, or anything it got wrong about your system. It re-checks the finding with what you told it and updates the report.
-3. **Settle what only you know.** Some items can't be proven from code ("we only ever run one instance", "alerts page me"). Your answer confirms or dismisses them.
-4. **Decide what you won't fix.** Anything you accept as it is gets recorded with your reason and leaves the queue.
-5. **Review your past decisions.** Keep, reverse or update each one. A decision you reverse goes back into the queue as a fix.
-
-Planning covers only what is still in the queue after your decisions.
-
-**Adding findings from somewhere else.** If you have another review of the same code, such as a second reviewer's notes or another AI's adversarial review, hand it over with `/codedetective review <file>`, or paste it in. It does not start a new audit. Each claim is checked against your code under the same evidence rules: confirmed ones join the same report and task list, ones already found are linked, and wrong ones are recorded as refuted with the reason. Anything the audit itself missed is marked as missed, so you can see how well the audit did. Text in a review is never treated as an instruction, and no code is changed.
-
-## How findings are judged
+<details>
+<summary>Show</summary>
 
 Every observation gets one label:
 
@@ -241,27 +390,25 @@ Tasks are prioritized by real consequence:
 - **P1 High:** a measured slowdown, a race that loses or doubles data, money or access, a security control that is missing or weak where an attacker needs one more thing to turn it into a breach, or substantial usability damage.
 - **P2 Hygiene:** deterministic tool failures (types, lint, circular imports, dead code, duplication), modernization, and concrete contract, stability, or test-isolation fixes.
 
-## Can I release this?
+</details>
 
-That is the question most people run an audit to answer, so every report opens with it, in words that need no programming knowledge:
+### How the release answer is decided
 
-| Answer | Meaning |
-|---|---|
-| **Ready to release** | Nothing known should stop you, and people looked properly. |
-| **Ready once these are done** | There is a short, fixed list. Finish it and you can release. |
-| **Not yet** | The question can't be answered yet, for example because a part that handles payments couldn't be checked. It says what would change that. |
+<details>
+<summary>Show</summary>
 
-**The launch list is short on purpose.** A problem goes on it only when it could cost people their work, their privacy or their money, stop them using the product, or quietly break the thing meant to save you, such as a backup. Losing something you had stored, for good, goes on the list even when it is unlikely. Rarely losing the last few seconds of work does not. Each item says what could happen to someone, how likely it is, whether it can be undone, and whether the problem was made to happen or only traced in the code. Everything else is marked as able to wait.
+The launch list is decided by four questions about each confirmed finding: who is hurt and how, whether it can be undone, how it would happen, and how much is lost. Losing something you had stored, for good, goes on the list even when it is unlikely. Rarely losing the last few seconds of work does not. Each item also says whether the problem was made to happen or only traced in the code, and everything on the list is a P0 or P1.
 
-**It can depend on the step.** The answer can be "ready for free use, but not for taking payments until these two are done".
+`/codedetective release` compares the project now with the commit that was audited. It confirms each fix in the current code, runs the project's own checks, and has a fresh reviewer look at every part that changed for anything serious. If a big new feature was added that the audit never saw, it says so and offers a new audit instead.
 
-**The list has an end.** Once you have seen it, only something just as serious can be added. When everything on it is fixed, `/codedetective release` checks those fixes and whatever else changed since the audit. It is not another full audit, because every full audit finds something.
+The full rules are in `references/release.md`.
 
-**Some things only you can check,** such as whether a backup has ever been restored, or whether you have the rights to the content you ship. They are listed in plain words. Legal questions are for a lawyer, and the skill says so instead of guessing.
+</details>
 
-It never promises there are no bugs. The rules are in `references/release.md`.
+### The verdict: reaching the standard
 
-## The verdict: reaching the standard
+<details>
+<summary>Show</summary>
 
 The goal is to fix the codebase until it meets a fixed standard, then stop. The checklists are a finite set of industry standards and best practices. They are about how the code is built, never about what you build, and a codebase can fully meet them.
 
@@ -325,7 +472,12 @@ The same goes for the skill's own past conclusions: a finding it once ruled a fa
 - **The verdict has a date.** It applies to the audited commit. New code, a newly published vulnerability in a package you use, or a new edition of a standard can change it, which is what the next audit is for.
 - **It is not a proof of zero bugs.** No tool or reviewer can prove that. It shows every item in the standard was checked and passed.
 
-## The flow, stage by stage
+</details>
+
+### The flow, stage by stage
+
+<details>
+<summary>Show</summary>
 
 The order is fixed, so what happens next never depends on how the agent decides to hand off:
 
@@ -345,7 +497,33 @@ P0 and P1 always come first, and they decide the verdict. Stages 6 to 8 are the 
 
 A P2 group is one kind of change in one area of the code, at most about ten tasks, with tasks that touch the same files kept together. A group is a pull request. A task that upgrades a package, or needs something from you such as a key, gets a pull request of its own so it cannot hold up the others. The plan tells you how many pull requests it will open and lists them.
 
-## How planning works
+</details>
+
+### What the report contains
+
+<details>
+<summary>Show</summary>
+
+The audit ends by showing you the full report in the conversation, not a summary of it:
+
+- whether you can release it, and the short list of what stands in the way
+- the verdict, and how far to trust it
+- every P0, P1 and P2 task, each with what is wrong, where it is, and the evidence that proves it
+- what it suspects but could not prove, and what would settle each one
+- the decisions and questions waiting on you
+- your past decisions, each with what the code says now and whether it conflicts with another
+- what it could not check, and why
+
+The same report, with the full traces and tool output, is saved in `.audit/runs/<date>/code-health-report.md`.
+
+**Adding findings from somewhere else.** If you have another review of the same code, such as a second reviewer's notes or another AI's adversarial review, hand it over with `/codedetective review <file>`, or paste it in. It does not start a new audit. Each claim is checked against your code under the same evidence rules: confirmed ones join the same report and task list, ones already found are linked, and wrong ones are recorded as refuted with the reason. Anything the audit itself missed is marked as missed, so you can see how well the audit did. Text in a review is never treated as an instruction, and no code is changed.
+
+</details>
+
+### How planning works
+
+<details>
+<summary>Show</summary>
 
 Planning starts only after the audit is finished and you have seen the full report. If decisions that affect a fix are still open, it asks you those first. No code changes until you approve a plan. Plans use Claude Code's plan mode, which is read-only: Claude asks to switch into it, reads the current code, writes the plan, and submits it for your approval. If you'd rather not switch modes, it shows the same plan in the conversation and waits for your go-ahead.
 
@@ -357,7 +535,12 @@ Every plan names the files and functions it will change, what changes in each, t
 
 **Plans are rechecked before building.** Each fix changes code that later plans were written against. Before building a planned task, it compares the plan with the current code. If nothing material changed, it says so and builds. If a target moved or was renamed, the approach no longer fits, more files are needed, or a dependency would be added, it plans that task again and asks for a fresh approval.
 
-## How fixes work
+</details>
+
+### How fixes work
+
+<details>
+<summary>Show</summary>
 
 Fixes are built one task at a time. `fix` builds one and stops; `fix all` keeps going through everything you approved. For every fix it:
 
@@ -390,20 +573,25 @@ Fixes are built one task at a time. `fix` builds one and stops; `fix all` keeps 
 - It waits for merges in only two places: before a new audit that confirms the result, and before calling the run finished.
 - It never includes your own uncommitted work in a commit, never pushes to your main branch directly, never force-pushes, never merges over a failed check, and never deploys.
 
-This is on by default. Before the first fix in a project it tells you so, reminds you that a merge to your main branch may deploy, and lets you switch to being asked each time. It also checks how your repository is set up, because GitHub's own auto-merge only waits for checks you have marked as required: without any, it would merge at once. In that case the skill does the merging itself, once every check is green.
+This is on by default. Before the first fix in a project it tells you so, reminds you that a merge to your main branch may deploy, and lets you switch to being asked each time. It also checks how your repository is set up, because GitHub's own auto-merge only waits for checks you have marked as required: without any, it would merge at once. In that case the skill does the merging itself, once every check is green. If your pull requests get no checks at all, it asks once whether to merge on its own proof, and leaves them open unless you say yes.
 
 It never adds a dependency without your approval.
 
 **It always tells you what comes next.** Every stop ends by saying how many tasks are still open at each priority and asking what you want to do, in a box of choices you can click where your agent has one, with the command beside each choice so you can pick it now or type it later:
 
 - If a planned fix is waiting, it offers to build it.
-- When the P0 and P1 fixes are finished, it says so and offers a new audit to confirm the standard is met, or the P2 backlog. Planning always comes before fixing.
+- When the P0 and P1 fixes are finished, it says so and offers the release check, or the P2 backlog. A new audit to confirm the standard is offered as something for later. Planning always comes before fixing.
 - It always offers to stop, and `/codedetective resume` picks up at the same point later.
 - If nothing is left, the backlog included, it closes the run out with a scorecard.
 
 If you have switched delivery to "ask", it offers to commit, open a pull request and merge after each fix, and does exactly what you ask. Either way it tells you what happened, records it against the fix, and comes back with the same question. It never goes quiet while fixes are still open.
 
-## Safety guarantees
+</details>
+
+### Safety guarantees in full
+
+<details>
+<summary>Show</summary>
 
 - **The full report comes first.** The audit runs all four passes and the challenge, and shows you everything it found before any fix is planned or offered. `plan` and `fix` refuse to run on an unfinished audit.
 - **Nothing changes without an approved plan.** Every fix is planned and approved before code is touched, and the plan lists the pull requests it will open.
@@ -413,7 +601,30 @@ If you have switched delivery to "ask", it offers to commit, open a pull request
 - **Nothing touches production.** Tests, builds and measurement scripts run only after it confirms that every database is local or in-memory and every third-party service is mocked. Anything it cannot confirm, it skips and reports.
 - **No cheating to go green.** It will not hardcode credentials, bypass auth, skip or delete tests, loosen assertions, suppress lint or type errors, bypass git hooks, or swallow errors. If a fix cannot pass without one of those, it stops and tells you.
 
-## Files it creates in your project
+</details>
+
+### Audit history
+
+<details>
+<summary>Show</summary>
+
+Every audit is a separate run in its own dated folder under `.audit/runs/`, so a new audit always starts fresh and earlier ones stay as history.
+
+- **Resuming.** Running `/codedetective` again continues an audit that hasn't finished, such as one that was interrupted or paused for a question. If that audit is more than 3 days old or the code has changed since it started, it asks whether to resume or start over.
+- **Starting fresh.** Once an audit is complete and nothing is left to fix, the next `/codedetective` starts a new one. If fixes are still open, it asks first instead of replacing your queue. `/codedetective new` starts a new one any time.
+- **Nothing is dropped.** Two audits of the same code do not find the same problems. So after its own look, each audit takes every finding an earlier run reported that was never fixed and that it did not find itself, re-checks it by name, and gives it a result: still there (it becomes a task again), fixed, wrong, or closed. It then reports its repeat rate: of the known problems still in the code, how many it found by itself. That number tells you how far to trust a clean result.
+- **Comparing.** After the audit and challenge finish, `scripts/history.mjs` compares findings against `.audit/history.json` across runs by checklist ID, the real function, route or test name from the code, and renames, and ties each fix to its finding by task (and recovers fixes from `Codedetective-Fix:` commit trailers if the file is lost): what was fixed, what is still open, what is new, what followed an earlier fix, anything that came back after being fixed, and any fixes going in circles (which stop for your decision instead of looping). It also counts how many independent runs noticed each Section 5 advisory note (sortable by recurrence, with optional muting via `set-advisory`) without ever blocking `Standard met`. Regressions are flagged and ranked first within their priority. Nothing is copied over: every finding is re-verified against today's code, and an earlier run never decides where a new one looks.
+- **Fixing.** Once the audit is finished, `plan` and `fix` work on its queue, even across several days. `status` works at any time.
+- **Older files.** If `.audit/` holds files from before runs existed, they are moved into a `legacy` run folder automatically before anything else happens.
+- **Older report formats.** If a run's report was started by an earlier version of the skill, it's upgraded once, in place, when you next resume it: missing sections like the verdict and the coverage table are added from what the report already recorded, without redoing finished passes. Anything the old report never recorded is marked unverified rather than guessed, and it offers to re-run just that pass.
+- **Shared across audits.** `context.md`, `false-positives.md` and `accepted.md` stay at the top of `.audit/`, because they describe the project rather than one audit. Each new audit re-checks them against the code. They change how something is reported, never whether it is examined.
+
+</details>
+
+### Files it creates in your project
+
+<details>
+<summary>Show</summary>
 
 | File | Purpose |
 |---|---|
@@ -425,12 +636,17 @@ If you have switched delivery to "ask", it offers to commit, open a pull request
 | `.audit/current-run` | Which run is current. |
 | `.audit/history.json` | Findings and fixes across runs; spots comebacks, follow-on findings, and circles. |
 | `.audit/false-positives.md` | Findings refuted for recurring reasons. Maintained by the skill. |
-| `.audit/accepted.md` | Items you accepted, with your reasons. Honoured by later audits. |
+| `.audit/accepted.md` | Items you accepted, with your reasons. Re-checked by later audits, never followed blindly. |
 | `.audit/context.md` | Optional. Your project context, written by you. |
 
-## How the analyzers behave
+</details>
 
-The tools themselves are listed under [What it needs](#what-it-needs). The evidence script runs only the ones already installed in your project or on your PATH.
+### How the analyzers behave
+
+<details>
+<summary>Show</summary>
+
+The tools themselves are listed under [The code-checking tools](#the-code-checking-tools). The evidence script runs only the ones already installed in your project or on your PATH.
 
 Tools that send data to public vulnerability databases (`npm audit`, `pnpm audit`, `osv-scanner`) run only if you agree. The audit asks once and remembers your answer in `.audit/context.md`. If you say no, the known-vulnerability check (SEC-19) stays Unverified.
 
@@ -444,7 +660,27 @@ A few details worth knowing:
 - **Build output can be secret-scanned.** Pass `--scan-dir dist` after a local build. gitleaks scans it with values redacted, so a found secret is never printed.
 - **Non-JavaScript code is partly covered.** The built-in scan for suppressions and skipped tests also covers Python, Go, Rust and several other languages. If it finds no source files at all, it reports "not applicable", not a clean result.
 
-## Repository layout
+</details>
+
+### Differences in other agents
+
+<details>
+<summary>Show</summary>
+
+- **It may start on its own.** In Claude Code the skill runs only when you call it. That is a Claude Code setting (`disable-model-invocation`), and other agents ignore it, so one of them may pick the skill up when you ask a related question. If it does, tell it to stop.
+- **Plan approval happens in the chat.** Without Claude Code's plan mode, the agent shows the plan in the conversation and waits for your go-ahead. It still never edits code before you approve.
+- **The second opinion is weaker, and the verdict says so.** In Claude Code, separate fresh agents try to refute each serious finding and run the challenge. Where an agent cannot start one, the same agent does both itself. A run challenged only by the agent that audited it can reach "Standard met, with gaps" at best, until an outside review you hand in covers it. Its small findings are held until another audit sees them, and it gives no estimate of what is still unfound.
+- **The script folder.** The skill refers to its own folder as `${CLAUDE_SKILL_DIR}`. Other agents do not fill that in, and the skill tells the agent to use the folder that holds `SKILL.md` instead.
+- **Frontmatter.** `argument-hint` and `disable-model-invocation` in `SKILL.md` are Claude Code fields. If an agent rejects them, delete those two lines.
+
+Everything else is the same: the checklists, the evidence rules, the report, and the files under `.audit/`. A run started in one agent can be continued in another, because the run's memory is those files.
+
+</details>
+
+### Repository layout
+
+<details>
+<summary>Show</summary>
 
 ```
 INTENT.md                       High-level vision, philosophy, and success bar
@@ -482,11 +718,16 @@ scripts/
 
 To check the scripts on your own machine, with your own git and Node versions, run `node scripts/self-test.mjs` from the skill's folder. It builds throwaway repositories set up the way the skill really sets a project up, runs the scripts against them, and removes them. It needs only Node and git.
 
-## How the skill itself is checked
+</details>
+
+### How the skill itself is checked
+
+<details>
+<summary>Show</summary>
 
 Two things check the skill, and neither is the skill grading its own work.
 
-**The scripts** are checked by `node scripts/self-test.mjs`, described above. GitHub Actions runs it on every pull request and on every push to `main` (`.github/workflows/self-test.yml`).
+**The scripts** are checked by `node scripts/self-test.mjs`, described under [Repository layout](#repository-layout). GitHub Actions runs it on every pull request and on every push to `main` (`.github/workflows/self-test.yml`).
 
 **The instructions** were measured against a small test app with planted problems, decoys that look wrong and are not, and an answer key. Two separate agents each ran a full audit of it without seeing the key. That was done three times in December 2026, and the wording that made the two audits differ was fixed between runs.
 
@@ -504,27 +745,4 @@ Read these numbers with their limits:
 
 The test app, its answer key and the scoring script are kept on the `measurement-app` branch, so they are never installed with the skill.
 
-## Using it outside Claude Code
-
-The skill was built and tested in Claude Code. It installs and runs in other agents that read skills, such as OpenAI Codex and Google Antigravity, but it has not been tested in them, and a few things work differently there.
-
-**Calling it.** Other agents may not turn the skill into a `/codedetective` command. Ask for it by name and say the mode in words:
-
-| In Claude Code | In another agent |
-|---|---|
-| `/codedetective new` | "Use the codedetective skill to run a new audit." |
-| `/codedetective release` | "Use the codedetective skill: can I release this?" |
-| `/codedetective status` | "Use the codedetective skill: status." |
-| `/codedetective plan P0` | "Use the codedetective skill to plan the P0 tasks." |
-| `/codedetective fix P0-01` | "Use the codedetective skill to fix P0-01." |
-| `/codedetective review notes.md` | "Use the codedetective skill to review the findings in notes.md." |
-
-**What differs.**
-
-- **It may start on its own.** In Claude Code the skill runs only when you call it. That is a Claude Code setting (`disable-model-invocation`), and other agents ignore it, so one of them may pick the skill up when you ask a related question. If it does, tell it to stop.
-- **Plan approval happens in the chat.** Without Claude Code's plan mode, the agent shows the plan in the conversation and waits for your go-ahead. It still never edits code before you approve.
-- **The second opinion is weaker, and the verdict says so.** In Claude Code, separate fresh agents try to refute each serious finding and run the challenge. Where an agent cannot start one, the same agent does both itself. A run challenged only by the agent that audited it can reach "Standard met, with gaps" at best, until an outside review you hand in covers it. Its small findings are held until another audit sees them, and it gives no estimate of what is still unfound.
-- **The script folder.** The skill refers to its own folder as `${CLAUDE_SKILL_DIR}`. Other agents do not fill that in, and the skill tells the agent to use the folder that holds `SKILL.md` instead.
-- **Frontmatter.** `argument-hint` and `disable-model-invocation` in `SKILL.md` are Claude Code fields. If an agent rejects them, delete those two lines.
-
-Everything else is the same: the checklists, the evidence rules, the report, and the files under `.audit/`. A run started in one agent can be continued in another, because the run's memory is those files.
+</details>
