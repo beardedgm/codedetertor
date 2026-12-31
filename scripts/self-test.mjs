@@ -907,6 +907,129 @@ check('second look: held notes are recorded with the look that found them and co
   assert(bad.code === 2 && bad.out.includes('"out"'), `a wrong mark was accepted, or the message does not name "out": ${bad.out}`);
 });
 
+// ---- names git quotes or pads, moved and disabled config, and the less common ways to write a skip ----
+const TEST_BODY = "test('x', () => { expect(1).toBe(1); });\n";
+const ODD_TESTS = ['src/my file.test.js', 'src/t\u00e9st.test.js'];
+function guardedRepo(name) {
+  const repo = newRepo(name);
+  for (const rel of [...ODD_TESTS, 'src/plain.test.js']) write(repo, rel, TEST_BODY);
+  write(repo, 'eslint.config.js', 'export default [{ rules: { a: 2 } }];\n// one\n// two\n');
+  write(repo, '.husky/pre-commit', '#!/bin/sh\nnpm test\n');
+  fs.chmodSync(path.join(repo, '.husky', 'pre-commit'), 0o755);
+  commit(repo);
+  return { repo, tree: node(repo, CHECK_DIFF, ['--snapshot']).out.trim() };
+}
+
+check('check-diff: a skip or a deletion is seen in test files with a space or an accent in the name', () => {
+  for (const [i, rel] of ODD_TESTS.entries()) {
+    const { repo, tree } = guardedRepo(`diff-odd-${i}`);
+    write(repo, rel, `${TEST_BODY}test.skip('y', () => {});\n`);
+    const skip = node(repo, CHECK_DIFF, ['--base', tree]);
+    assert(skip.code === 1 && skip.out.includes(`${rel}:2 adds a test skip`), `a skip in ${rel} passed: ${skip.out}`);
+    fs.rmSync(path.join(repo, rel));
+    const gone = node(repo, CHECK_DIFF, ['--base', tree]);
+    assert(gone.code === 1 && gone.out.includes(`${rel} test file deleted`), `deleting ${rel} passed: ${gone.out}`);
+  }
+});
+
+check('check-diff: renaming a guarded config away fails, unless the plan names it', () => {
+  const { repo, tree } = guardedRepo('diff-config-move');
+  fs.renameSync(path.join(repo, 'eslint.config.js'), path.join(repo, 'eslint.old.js'));
+  const bad = node(repo, CHECK_DIFF, ['--base', tree]);
+  assert(bad.code === 1 && bad.out.includes('eslint.config.js changes a config file'), `the rename passed: ${bad.out}`);
+  assert(node(repo, CHECK_DIFF, ['--base', tree, '--allow', 'eslint.config.js']).code === 0, 'a rename the plan names was rejected');
+});
+
+check('check-diff: a git hook made non-executable fails', () => {
+  if (isWin) return 'skip';
+  const { repo, tree } = guardedRepo('diff-hook-mode');
+  fs.chmodSync(path.join(repo, '.husky', 'pre-commit'), 0o644);
+  const bad = node(repo, CHECK_DIFF, ['--base', tree]);
+  assert(bad.code === 1 && bad.out.includes('.husky/pre-commit'), `the mode change passed: ${bad.out}`);
+});
+
+check('check-diff: lines that look like diff headers, and a file replaced by a link, do not hide a later skip', () => {
+  const { repo } = guardedRepo('diff-headers');
+  write(repo, 'src/plain.test.js', `-- a/old\n${TEST_BODY}`);
+  const tree = node(repo, CHECK_DIFF, ['--snapshot']).out.trim();
+  write(repo, 'src/plain.test.js', `++ b/notes.md\n${TEST_BODY}test.skip('y', () => {});\n`);
+  if (!isWin) { fs.rmSync(path.join(repo, 'src/a.js')); fs.symlinkSync('plain.test.js', path.join(repo, 'src/a.js')); }
+  const bad = node(repo, CHECK_DIFF, ['--base', tree]);
+  assert(bad.code === 1 && bad.out.includes('src/plain.test.js:3 adds a test skip'), `the skip was hidden: ${bad.out}`);
+});
+
+const SKIP_FORMS = ["test.skip.each([1])('y', () => {});", "it['skip']('y', () => {});", 'describe.skip.each`a`("y", () => {});', "xit.each([1])('y', () => {});"];
+const FOCUS_FORMS = ["test.only.each([1])('y', () => {});", 'it["only"]("y", () => {});', "fit.each([1])('y', () => {});"];
+check('check-diff and evidence: every way to write a skip or a focus marker is seen, and ordinary tests are not', () => {
+  const { repo, tree } = guardedRepo('diff-forms');
+  for (const [forms, label] of [[SKIP_FORMS, 'adds a test skip'], [FOCUS_FORMS, 'adds a test focus marker']]) {
+    for (const form of forms) {
+      write(repo, 'src/plain.test.js', `${TEST_BODY}${form}\n`);
+      const bad = node(repo, CHECK_DIFF, ['--base', tree]);
+      assert(bad.code === 1 && bad.out.includes(label), `passed: ${form}`);
+    }
+  }
+  write(repo, 'src/plain.test.js', `${TEST_BODY}test.each([1])('skip only', () => { expect(list['skip']).toBe(1); });\n`);
+  assert(node(repo, CHECK_DIFF, ['--base', tree]).code === 0, 'an ordinary test was rejected');
+  write(repo, 'src/plain.test.js', [...SKIP_FORMS, ...FOCUS_FORMS, ''].join('\n'));
+  runEvidence(repo, {});
+  const hits = JSON.parse(fs.readFileSync(path.join(evidenceDir(repo), 'suppressions.json'), 'utf8'));
+  const count = (kind) => hits.filter((h) => h.kind === kind).length;
+  assert(count('test-skip') === SKIP_FORMS.length && count('test-only') === FOCUS_FORMS.length, `the evidence scan counted ${JSON.stringify(hits)}`);
+});
+
+// ---- the vulnerability checks count as run only when they really gave a result ----
+check('evidence: a vulnerability check that failed is never recorded as ran', () => {
+  const repo = newRepo('ev-audit');
+  write(repo, 'package.json', '{ "name": "selftest" }\n');
+  write(repo, 'package-lock.json', '{ "lockfileVersion": 3 }\n');
+  const bin = path.join(repo, 'node_modules', '.bin');
+  const reply = (name) => `console.log(process.env.SELFTEST_${name}_OUT); process.exit(Number(process.env.SELFTEST_${name}_EXIT));\n`;
+  stub(bin, 'npm', reply('NPM'));
+  stub(bin, 'osv-scanner', reply('OSV'));
+  const rows = (npmOut, npmExit, osvOut, osvExit) => {
+    const r = node(repo, EVIDENCE, ['--out', '.audit/runs/selftest/evidence', '--network'], { SELFTEST_NPM_OUT: npmOut, SELFTEST_NPM_EXIT: String(npmExit), SELFTEST_OSV_OUT: osvOut, SELFTEST_OSV_EXIT: String(osvExit) });
+    const row = (tool) => r.out.split('\n').find((l) => l.startsWith(`| ${tool} |`)) || '';
+    return { npm: row('npm audit'), osv: row('osv-scanner') };
+  };
+  const good = rows('{"metadata":{"vulnerabilities":{"high":2,"total":2}}}', 1, '{"results":[{"packages":[{"vulnerabilities":[{},{}]}]}]}', 1);
+  assert(/\| ran /.test(good.npm) && good.npm.includes('total: 2') && /\| ran /.test(good.osv) && good.osv.includes('vulnerabilities: 2'), `a real result was not recorded: ${JSON.stringify(good)}`);
+  const failed = rows('{"message":"request failed","error":{"summary":""}}', 1, '{"results":[]}', 127);
+  assert(/\| error /.test(failed.npm) && !/\| ran /.test(failed.osv), `a failed check was recorded as ran: ${JSON.stringify(failed)}`);
+  assert(/\| skipped /.test(rows('{}', 1, '{"results":[]}', 128).osv), 'osv-scanner finding no packages was not recorded as skipped');
+});
+
+check('history: recovery from git keeps every finding one task fixed, and does not repeat them', () => {
+  const repo = identityRepo('h-recover-two');
+  strictRun(repo, 'r1', [{ id: 'SEC-18', file: 'src/store.js', symbol: 'putState', task: 'P2-01' }, { id: 'SEC-18', file: 'src/store.js', symbol: 'takeStored', task: 'P2-01' }]);
+  const label = hist(repo, ['label', '--run', 'r1', '--task', 'P2-01']).out.trim();
+  change(repo, 'src/new.js', 'export const x = 1;\n', `Fix both\n\n${label}`);
+  // While the history is there, a fix recorded under a new name must not be recovered a second time.
+  hist(repo, ['record-fix', '--run', 'r1', '--task', 'P2-01', '--renamed', 'src/store.js#putState=src/store.js#saves.flush']);
+  const fixes = () => JSON.parse(fs.readFileSync(path.join(repo, '.audit', 'history.json'), 'utf8')).fixes.length;
+  hist(repo, ['set-status', '--id', 'SEC-18', '--at', 'src/store.js#takeStored', '--status', 'open']);
+  assert(fixes() === 2, `a recorded fix was recovered again (${fixes()} fixes)`);
+  fs.rmSync(path.join(repo, '.audit'), { recursive: true, force: true });
+  for (const symbol of ['putState', 'takeStored']) {
+    const look = hist(repo, ['lookup', '--at', `src/store.js#${symbol}`]).json;
+    assert(look.fixes.length === 1 && look.findings.length === 1 && look.findings[0].status === 'fixed', `${symbol} was not recovered: ${JSON.stringify(look)}`);
+  }
+  const again = hist(repo, ['record-fix', '--run', 'r1', '--task', 'P2-01', '--commit', 'abc1234']);
+  assert(again.code === 0 && again.json.alsoRecorded.length === 1 && fixes() === 2, `recording the recovered task again lost a finding: ${again.out}`);
+});
+
+check('history: a moved file with an accent or a space in its name is still followed', () => {
+  const repo = historyRepo('h-move-odd');
+  change(repo, 'src/\u00e9 one.js', 'export function load() {}\n', 'odd name');
+  run(repo, 'r1', [{ ...DUP, file: 'src/\u00e9 one.js' }]);
+  git(repo, 'mv', 'src/\u00e9 one.js', 'src/\u00fc two.js');
+  git(repo, 'commit', '-q', '-m', 'move once');
+  git(repo, 'mv', 'src/\u00fc two.js', 'src/\u00f6 three.js');
+  git(repo, 'commit', '-q', '-m', 'move twice');
+  const out = run(repo, 'r2', [{ ...DUP, file: 'src/\u00f6 three.js' }]);
+  assert(labelOf(out, 'QUAL-02') === 'still-open' && out.counts['not-compared'] === 0, `the move was not followed: ${JSON.stringify(out.findings)}`);
+});
+
 fs.rmSync(tmp, { recursive: true, force: true });
 const failed = results.filter(([, status]) => status.startsWith('FAILED'));
 for (const [name, status] of results) process.stdout.write(`${status === 'ok' ? 'ok     ' : status === 'skipped' ? 'skipped' : 'FAILED '} ${name}${status.startsWith('FAILED') ? `\n        ${status.slice(8)}` : ''}\n`);
