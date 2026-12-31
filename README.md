@@ -28,6 +28,7 @@ It is made for people who build with AI and can't check every line themselves. Y
 - [What it will and won't do](#what-it-will-and-wont-do)
 - [Common questions](#common-questions)
 - [Using it in other agents](#using-it-in-other-agents)
+- [License](#license)
 
 **[Technical details](#technical-details)**, for when you want to know how it works inside
 
@@ -237,6 +238,10 @@ If `/codedetective` doesn't work as a command there, ask in words:
 | `/codedetective status` | "Use the codedetective skill: status." |
 
 A few things work differently there. See [Differences in other agents](#differences-in-other-agents).
+
+## License
+
+[MIT](LICENSE). You can use, change and share this skill, including in paid work, as long as you keep the copyright and license notice with it.
 
 ---
 
